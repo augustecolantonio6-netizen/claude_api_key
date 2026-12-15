@@ -71,14 +71,10 @@ async function* providerEvents(
 }
 
 async function requestProvider(url: string, init: RequestInit): Promise<Response> {
-  try {
-    // Node 22 fetch is powered by undici; the Agent enables upstream keep-alive.
-    return await fetch(url, { ...init, dispatcher: upstreamDispatcher } as RequestInit);
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    // Retry once without the custom dispatcher as a compatibility fallback.
-    return await fetch(url, init);
-  }
+  // Do not automatically retry POST generation requests: the provider may
+  // have accepted the first request before the connection failed, and a retry
+  // could create a second billable generation.
+  return fetch(url, { ...init, dispatcher: upstreamDispatcher } as RequestInit);
 }
 
 export async function* streamAnthropicChat(params: {
