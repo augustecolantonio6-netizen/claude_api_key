@@ -29,6 +29,8 @@ export default function HomePage() {
     let active = true;
     void (async () => {
       try {
+        const initialSettings = loadSettings();
+        if (!initialSettings.anthropicKey?.value && !initialSettings.geminiKey?.value) setSettingsOpen(true);
         const reconciledCount = await threadStore.reconcileStaleStreaming();
         if (active && reconciledCount > 0) setStatusBanner(`${reconciledCount} message(s) interrompu(s) ont été marqués en erreur.`);
         const refreshedKey = await runSilentKeyRevalidation();
@@ -107,7 +109,7 @@ export default function HomePage() {
         setActiveThread((previous) => {
           if (!previous) return previous;
           const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, text: message, status: "error" } : item) };
+            item.id === assistantMessage.id ? { ...item, text: message, status: "error" as const } : item) };
           void threadStore.save(failed);
           return failed;
         });
@@ -121,7 +123,7 @@ export default function HomePage() {
           setActiveThread((previous) => {
             if (!previous) return previous;
             return { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-              item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "streaming" } : item) };
+              item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "streaming" as const } : item) };
           });
         } else if (event.type === "usage") {
           setActiveThread((previous) => previous ? ({ ...previous, messages: previous.messages.map((item) =>
@@ -164,7 +166,7 @@ export default function HomePage() {
         setActiveThread((previous) => {
           if (!previous) return previous;
           const stopped: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "done" } : item) };
+            item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "done" as const } : item) };
           void threadStore.save(stopped);
           return stopped;
         });
