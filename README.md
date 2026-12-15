@@ -46,6 +46,12 @@ No provider key is required as a Vercel environment variable for chat because th
 
 Provider keys and the optional GitHub token are stored in this browser's localStorage. They are not encrypted and are not shared across browsers/devices. Use a private device and clear credentials on shared devices. The server validates provider key header shape but the provider performs the actual authentication. The rate limiter is process-local; for production multi-instance abuse protection, replace it with a shared store.
 
-The optional GitHub token is retained for a later phase. Automated GitHub key discovery is not implemented in Phase 3; the `/api/hunt` endpoint belongs to Phase 4.
+## Phase 4 — Defensive repository secret scan
+
+The **Scanner mon dépôt** action audits only this repository (`augustecolantonio6-netizen/claude_api_key`) for common Anthropic, Google, and GitHub credential patterns. It reads the repository tree and bounded text files, then reports only the file path, line number, secret category, and a short SHA-256 fingerprint. It never searches public GitHub globally, validates credentials against a provider, or returns secret values.
+
+Enter a GitHub fine-grained personal access token with **Contents: read-only** access to this repository in Paramètres. The token is stored in this browser's localStorage and sent in a request header to this app's server route. Do not grant write or administration permissions for this scan. The scan is bounded to 80 files, 128 KiB per file, 50 findings, and a 45-second server budget. The existing process-local rate limiter also applies.
+
+A finding is an indicator, not proof that a credential is active. If a real secret is exposed, revoke or rotate it with its provider, remove it from the repository history as appropriate, and enable GitHub Secret Scanning/push protection where available. This scanner is a limited safeguard, not a substitute for GitHub's native secret scanning.
 
 The original PDF references a local DM Sans font file but does not include its binary, so the app uses a system-font fallback.
