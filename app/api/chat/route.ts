@@ -5,7 +5,6 @@ import {
 import { getKeyHeaderName, resolveProviderFromModel } from "@/lib/providers";
 import { checkRateLimit, extractClientIp } from "@/lib/rate-limit";
 import { createSseResponseHeaders, encodeSseEvent } from "@/lib/sse";
-import { maskSecretPrefix } from "@/lib/thread-utils";
 import { ChatModeSchema, MessageSchema } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -58,7 +57,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Clé API absente ou malformée." }, { status: 401 });
   }
   const apiKey = providedKey!.trim();
-  console.info(`[api/chat] thread=${threadId} provider=${provider} model=${model} key=${maskSecretPrefix(apiKey)}`);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
