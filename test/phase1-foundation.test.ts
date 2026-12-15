@@ -24,6 +24,20 @@ describe("Phase 1 foundation",()=>{
     expect(resolveProviderFromModel("gemini-2.5-pro")).toBe("google");
     expect(resolveProviderFromModel("unknown")).toBeNull();
   });
+  it("compares model versions numerically within the same family",()=>{
+    expect(selectHighestCapabilityAnthropicModel([
+      "claude-sonnet-4-9",
+      "claude-sonnet-4-10",
+      "claude-opus-4-6"
+    ])).toBe("claude-opus-4-6");
+    expect(selectHighestCapabilityAnthropicModel([
+      "claude-sonnet-4-9",
+      "claude-sonnet-4-10"
+    ])).toBe("claude-sonnet-4-10");
+  });
+  it("normalizes whitespace before deriving the first sentence",()=>{
+    expect(deriveThreadTitle("  Bonjour   tout le monde.   Deuxième phrase. ")).toBe("Bonjour tout le monde.");
+  });
   it("masks credentials for display",()=>{
     const secret="sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQAA";
     expect(maskSecretPrefix(secret)).toBe("sk-ant-api03…");
