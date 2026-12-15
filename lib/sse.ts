@@ -26,27 +26,38 @@ export async function* readSseEvents<TEvent>(
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+
   const parseFrame = (frame: string): TEvent | null => {
-    const data = frame.replace(/\r\n/g, "\n").split("\n")
+    const data = frame.replace(/\r\n/g, "\n").split(/\r?\n/)
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trimStart());
     if (!data.length) return null;
-    try { return JSON.parse(data.join("\n")) as TEvent; } catch { return null; }
+    try {
+      return JSON.parse(data.join("\n")) as TEvent;
+    } catch {
+      return null;
+    }
   };
+
   const onAbort = () => { void reader.cancel().catch(() => undefined); };
   signal?.addEventListener("abort", onAbort, { once: true });
   try {
     while (!signal?.aborted) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-      const frames = buffer.split("\n\n");
-      buffer = frames.pop() ?? "";
-      for (const frame of frames) {
+      buffer += decoder.decode(value, { stream: true });
+
+      // Incomplete CRLF delimiters remain buffered across network chunks.
+      let boundary = /\r?\n\r?\n/.exec(buffer);
+      while (boundary) {
+        const frame = buffer.slice(0, boundary.index);
+        buffer = buffer.slice(boundary.index + boundary[0].length);
         const event = parseFrame(frame);
         if (event !== null) yield event;
+        boundary = /\r?\n\r?\n/.exec(buffer);
       }
     }
+
     buffer += decoder.decode();
     const tail = parseFrame(buffer);
     if (tail !== null && !signal?.aborted) yield tail;
