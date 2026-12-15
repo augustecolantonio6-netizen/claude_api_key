@@ -8,7 +8,7 @@ interface Props {
   open: boolean; settings: AppSettings; onClose: () => void;
   onSaveAnthropicKey: (value: string) => void; onClearAnthropicKey: () => void;
   onSaveGeminiKey: (value: string) => void; onSaveGithubToken: (value: string) => void;
-  onTriggerHunt: () => void;
+  onSecurityScan: () => void;
 }
 const STATE_LABELS: Record<KeyLifecycleState,string> = {
   absent:"Absente", candidate:"Candidate", verified:"Vérifiée",
@@ -17,7 +17,7 @@ const STATE_LABELS: Record<KeyLifecycleState,string> = {
 const field = "min-h-11 w-full rounded-lg border border-[#2e2e34] bg-[#111113] px-3 text-sm text-[#f4f4f6] placeholder:text-[#71717a] focus:border-[#c2643f] focus:outline-none";
 const action = "min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-4 text-sm font-medium hover:border-[#c2643f]";
 
-export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClearAnthropicKey,onSaveGeminiKey,onSaveGithubToken,onTriggerHunt}:Props) {
+export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClearAnthropicKey,onSaveGeminiKey,onSaveGithubToken,onSecurityScan}:Props) {
   const [anthropic,setAnthropic]=useState("");
   const [gemini,setGemini]=useState("");
   const [github,setGithub]=useState("");
@@ -64,7 +64,7 @@ export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClear
           <label htmlFor="anthropic-key" className="text-xs text-[#a1a1aa]">Saisir ou remplacer la clé (champ masqué)</label>
           <input id="anthropic-key" type="password" autoComplete="new-password" value={anthropic} onChange={e=>setAnthropic(e.target.value)} placeholder="sk-ant-..." className={field}/>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={()=>{onClose();onTriggerHunt();}} className="min-h-11 rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">Scanner mon dépôt</button>
+            <button type="button" onClick={()=>{onClose();onSecurityScan();}} className="min-h-11 rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">Analyser mon dépôt pour les secrets exposés</button>
             {settings.anthropicKey && <button type="button" onClick={()=>{onClearAnthropicKey();setAnthropic("");}} className={action}>Effacer la clé</button>}
           </div>
         </section>
