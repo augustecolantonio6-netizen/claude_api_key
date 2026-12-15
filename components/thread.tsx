@@ -7,7 +7,6 @@ interface ThreadViewProps {
   messages: Message[];
   activeError: { message: string; exhausted?: boolean } | null;
   onOpenSettings: () => void;
-  onTriggerHunt: () => void;
 }
 
 function escapeHtml(value: string): string {
@@ -74,7 +73,7 @@ const MessageRow = memo(function MessageRow({ message }: { message: Message }) {
   );
 });
 
-export const ThreadView = memo(function ThreadView({ messages, activeError, onOpenSettings, onTriggerHunt }: ThreadViewProps) {
+export const ThreadView = memo(function ThreadView({ messages, activeError, onOpenSettings }: ThreadViewProps) {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 px-4 py-6">
       {messages.length === 0
@@ -86,7 +85,6 @@ export const ThreadView = memo(function ThreadView({ messages, activeError, onOp
       {activeError && <div role="alert" className="rounded-xl border border-[#c2643f] bg-[#18181b] p-4">
         <p className="text-sm font-medium text-[#f4f4f6]">{activeError.message}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onTriggerHunt} className="min-h-11 rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">Scanner mon dépôt</button>
           <button type="button" onClick={onOpenSettings} className="min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-4 text-sm font-medium hover:border-[#c2643f]">Ouvrir les paramètres</button>
         </div>
       </div>}
