@@ -15,9 +15,9 @@ export function generateUuidV7(): string {
 }
 
 export function deriveThreadTitle(firstUserMessage: string): string {
-  const normalized = firstUserMessage.replace(/\\s+/g, " ").trim();
+  const normalized = firstUserMessage.replace(/\s+/g, " ").trim();
   if (!normalized) return "Nouvelle conversation";
-  const match = normalized.match(/^(.+?[.!?…]+)(?:\\s|$)/);
+  const match = normalized.match(/^(.+?[.!?…]+)(?:\s|$)/);
   const candidate = match && match[1].trim().length >= 3 ? match[1].trim() : normalized;
   if (candidate.length <= 70) return candidate;
   const sliced = candidate.slice(0, 70);
@@ -30,7 +30,7 @@ export function reconcileStreamingMessages(messages: Message[]) {
   const nextMessages = messages.map(msg => {
     if (msg.status !== "streaming") return msg;
     changedCount += 1;
-    const suffix = msg.text ? `\\n\\n_${STALE_STREAMING_NOTE}_` : STALE_STREAMING_NOTE;
+    const suffix = msg.text ? `\n\n_${STALE_STREAMING_NOTE}_` : STALE_STREAMING_NOTE;
     return { ...msg, text: msg.text + suffix, status: "error" as const };
   });
   return { messages: nextMessages, changedCount };
