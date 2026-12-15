@@ -1,6 +1,6 @@
 import { Agent } from "undici";
 import { ANTHROPIC_VERSION_HEADER } from "@/lib/providers";
-import type { ChatStreamEvent } from "@/lib/sse";
+import { readSseEvents, type ChatStreamEvent } from "@/lib/sse";
 import type { ChatMode, Message, Provider } from "@/lib/types";
 
 export const MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024;
@@ -62,32 +62,12 @@ function getAnthropicBaseUrl(): string {
   return process.env.ANTHROPIC_FALLBACK_URL?.trim().replace(/\/+$/, "") || "https://api.anthropic.com";
 }
 
-async function* providerEvents(response: Response, signal: AbortSignal): AsyncGenerator<Record<string, unknown>> {
+async function* providerEvents(
+  response: Response,
+  signal: AbortSignal
+): AsyncGenerator<Record<string, unknown>> {
   if (!response.body) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    while (!signal.aborted) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-      const frames = buffer.split("\n\n");
-      buffer = frames.pop() ?? "";
-      for (const frame of frames) {
-        const data = frame.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
-        if (!data || data === "[DONE]") continue;
-        try { yield JSON.parse(data) as Record<string, unknown>; } catch { /* Ignore malformed provider frames. */ }
-      }
-    }
-    buffer += decoder.decode();
-    const data = buffer.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
-    if (data && data !== "[DONE]") {
-      try { yield JSON.parse(data) as Record<string, unknown>; } catch { /* Ignore malformed final frame. */ }
-    }
-  } finally {
-    try { reader.releaseLock(); } catch { /* Reader already released. */ }
-  }
+  yield* readSseEvents<Record<string, unknown>>(response.body, signal);
 }
 
 async function requestProvider(url: string, init: RequestInit): Promise<Response> {
