@@ -49,7 +49,7 @@ export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClear
     event.preventDefault();
     if(anthropic.trim()) onSaveAnthropicKey(anthropic.trim());
     if(gemini.trim()) onSaveGeminiKey(gemini.trim());
-    onSaveGithubToken(github.trim());
+    if (github.trim()) onSaveGithubToken(github.trim());
     setAnthropic("");setGemini("");setGithub("");onClose();
   }
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
