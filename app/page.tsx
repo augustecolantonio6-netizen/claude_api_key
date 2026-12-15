@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Composer } from "@/components/composer";
 import { SettingsDialog } from "@/components/settings-dialog";
+import { Sidebar } from "@/components/sidebar";
 import { ThreadView } from "@/components/thread";
 import {
   DEFAULT_MODEL_ID, getKeyHeaderName, MODEL_CATALOG, resolveProviderFromModel,
@@ -14,16 +15,28 @@ import {
 import { threadStore } from "@/lib/store/threads";
 import { deriveThreadTitle, generateUuidV7 } from "@/lib/thread-utils";
 import { readSseEvents, type ChatStreamEvent } from "@/lib/sse";
-import type { AppSettings, ChatMode, Message, Thread } from "@/lib/types";
+import type { AppSettings, ChatMode, Message, Thread, ThreadSummary } from "@/lib/types";
+
+const LAST_ACTIVE_THREAD_KEY = "claude-chat.active.thread";
 
 export default function HomePage() {
   const [settings, setSettings] = useState<AppSettings>({ anthropicKey: null, geminiKey: null, githubToken: null, selectedModel: DEFAULT_MODEL_ID, mode: "chat" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [activeThread, setActiveThread] = useState<Thread | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [activeError, setActiveError] = useState<{ message: string; exhausted?: boolean } | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const activeThreadIdRef = useRef<string | null>(null);
+  activeThreadIdRef.current = activeThread?.id ?? null;
+
+  const refreshThreadList = useCallback(async (query?: string) => {
+    const currentQuery = query !== undefined ? query : searchQuery;
+    const next = currentQuery.trim() ? await threadStore.search(currentQuery) : await threadStore.list();
+    setThreads(next);
+  }, [searchQuery]);
 
   useEffect(() => {
     let active = true;
@@ -32,18 +45,88 @@ export default function HomePage() {
         const initialSettings = loadSettings();
         setSettings(initialSettings);
         if (!initialSettings.anthropicKey?.value && !initialSettings.geminiKey?.value) setSettingsOpen(true);
+
         const reconciledCount = await threadStore.reconcileStaleStreaming();
-        if (active && reconciledCount > 0) setStatusBanner(`${reconciledCount} message(s) interrompu(s) ont été marqués en erreur.`);
+        const summaries = await threadStore.list();
+        if (!active) return;
+        setThreads(summaries);
+        if (reconciledCount > 0) {
+          setStatusBanner(`${reconciledCount} message(s) interrompu(s) lors d'une session précédente ont été marqués en erreur.`);
+        }
+
+        const savedId = window.localStorage.getItem(LAST_ACTIVE_THREAD_KEY);
+        const targetId = savedId && summaries.some((item) => item.id === savedId)
+          ? savedId
+          : summaries[0]?.id ?? null;
+        if (targetId) {
+          const restored = await threadStore.get(targetId);
+          if (active && restored) setActiveThread(restored);
+        }
+
         const refreshedKey = await runSilentKeyRevalidation();
         if (!active || !refreshedKey) return;
         setSettings((previous) => ({ ...previous, anthropicKey: refreshedKey }));
-        if (refreshedKey.state === "rejected") setStatusBanner("La clé Anthropic enregistrée n'a pas pu être revalidée. Vérifiez-la dans les paramètres.");
+        if (refreshedKey.state === "rejected") {
+          setStatusBanner("La clé Anthropic enregistrée n'est plus valide. Vérifiez-la dans les paramètres.");
+        }
       } catch {
         if (active) setStatusBanner("Le stockage local n'est pas disponible dans ce navigateur.");
       }
     })();
     return () => { active = false; abortControllerRef.current?.abort(); };
   }, []);
+
+  const handleSearchChange = useCallback(async (query: string) => {
+    setSearchQuery(query);
+    const results = query.trim() ? await threadStore.search(query) : await threadStore.list();
+    setThreads(results);
+  }, []);
+
+  const handleSelectThread = useCallback(async (id: string) => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setIsStreaming(false);
+    }
+    const selected = await threadStore.get(id);
+    if (!selected) return;
+    setActiveThread(selected);
+    setActiveError(null);
+    window.localStorage.setItem(LAST_ACTIVE_THREAD_KEY, id);
+  }, []);
+
+  const handleStartNewThread = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setIsStreaming(false);
+    }
+    // A blank conversation is only a UI state; no IndexedDB row is created.
+    setActiveThread(null);
+    setActiveError(null);
+    window.localStorage.removeItem(LAST_ACTIVE_THREAD_KEY);
+  }, []);
+
+  const handleRenameThread = useCallback(async (id: string, title: string) => {
+    await threadStore.rename(id, title);
+    setActiveThread((previous) => previous?.id === id
+      ? { ...previous, title: title.trim().slice(0, 70) }
+      : previous);
+    await refreshThreadList();
+  }, [refreshThreadList]);
+
+  const handleDeleteThread = useCallback(async (id: string) => {
+    if (activeThreadIdRef.current === id) {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      setIsStreaming(false);
+      setActiveThread(null);
+      setActiveError(null);
+      window.localStorage.removeItem(LAST_ACTIVE_THREAD_KEY);
+    }
+    await threadStore.remove(id);
+    await refreshThreadList();
+  }, [refreshThreadList]);
 
   const handleStopStream = useCallback(() => {
     abortControllerRef.current?.abort();
@@ -72,12 +155,8 @@ export default function HomePage() {
     setActiveError(null);
     const now = Date.now();
     const threadId = activeThread?.id ?? generateUuidV7();
-    const userMessage: Message = {
-      id: generateUuidV7(), role: "user", text, attachments: [], status: "done", createdAt: now,
-    };
-    const assistantMessage: Message = {
-      id: generateUuidV7(), role: "assistant", text: "", attachments: [], status: "streaming", createdAt: now + 1,
-    };
+    const userMessage: Message = { id: generateUuidV7(), role: "user", text, attachments: [], status: "done", createdAt: now };
+    const assistantMessage: Message = { id: generateUuidV7(), role: "assistant", text: "", attachments: [], status: "streaming", createdAt: now + 1 };
     const baseMessages = activeThread
       ? [...activeThread.messages, userMessage, assistantMessage]
       : [userMessage, assistantMessage];
@@ -86,8 +165,11 @@ export default function HomePage() {
           model, mode: currentSettings.mode, updatedAt: now, messages: baseMessages }
       : { id: threadId, title: deriveThreadTitle(text), createdAt: now, updatedAt: now,
           model, mode: currentSettings.mode, messages: baseMessages };
+
     setActiveThread(workingThread);
+    window.localStorage.setItem(LAST_ACTIVE_THREAD_KEY, workingThread.id);
     await threadStore.save(workingThread);
+    await refreshThreadList();
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -111,7 +193,7 @@ export default function HomePage() {
           if (!previous) return previous;
           const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
             item.id === assistantMessage.id ? { ...item, text: message, status: "error" as const } : item) };
-          void threadStore.save(failed);
+          void threadStore.save(failed).then(() => refreshThreadList());
           return failed;
         });
         return;
@@ -121,11 +203,8 @@ export default function HomePage() {
       for await (const event of readSseEvents<ChatStreamEvent>(response.body, controller.signal)) {
         if (event.type === "delta") {
           accumulatedText += event.text;
-          setActiveThread((previous) => {
-            if (!previous) return previous;
-            return { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-              item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "streaming" as const } : item) };
-          });
+          setActiveThread((previous) => previous ? ({ ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
+            item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "streaming" as const } : item) }) : previous);
         } else if (event.type === "usage") {
           setActiveThread((previous) => previous ? ({ ...previous, messages: previous.messages.map((item) =>
             item.id === assistantMessage.id ? { ...item, usage: event.usage } : item) }) : previous);
@@ -139,7 +218,7 @@ export default function HomePage() {
             if (!previous) return previous;
             const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
               item.id === assistantMessage.id ? { ...item, text: accumulatedText || event.message, status: "error" as const } : item) };
-            void threadStore.save(failed);
+            void threadStore.save(failed).then(() => refreshThreadList());
             return failed;
           });
         } else if (event.type === "done") {
@@ -147,7 +226,7 @@ export default function HomePage() {
             if (!previous) return previous;
             const completed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
               item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: item.status === "error" ? "error" : "done" } : item) };
-            void threadStore.save(completed);
+            void threadStore.save(completed).then(() => refreshThreadList());
             return completed;
           });
         }
@@ -160,7 +239,7 @@ export default function HomePage() {
           if (!previous) return previous;
           const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
             item.id === assistantMessage.id ? { ...item, text: accumulatedText || message, status: "error" as const } : item) };
-          void threadStore.save(failed);
+          void threadStore.save(failed).then(() => refreshThreadList());
           return failed;
         });
       } else {
@@ -168,7 +247,7 @@ export default function HomePage() {
           if (!previous) return previous;
           const stopped: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
             item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "done" as const } : item) };
-          void threadStore.save(stopped);
+          void threadStore.save(stopped).then(() => refreshThreadList());
           return stopped;
         });
       }
@@ -176,7 +255,7 @@ export default function HomePage() {
       setIsStreaming(false);
       abortControllerRef.current = null;
     }
-  }, [activeThread, isStreaming]);
+  }, [activeThread, isStreaming, refreshThreadList]);
 
   const handleSaveAnthropicKey = useCallback((value: string) => {
     const record = { value, verifiedAt: Date.now(), state: "active" as const };
@@ -215,22 +294,23 @@ export default function HomePage() {
 
   const keyState = settings.anthropicKey?.state ?? "absent";
   const needsAttention = keyState === "absent" || keyState === "rejected" || keyState === "exhausted";
+
   return (
     <div className="flex min-h-dvh flex-col bg-[#111113] text-[#f4f4f6]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2e2e34] bg-[#18181b] px-4 py-3">
         <div className="flex items-center gap-3">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c2643f]" aria-hidden="true" />
           <h1 className="text-base font-semibold tracking-tight">{activeThread?.title ?? "claude-chat"}</h1>
-          <span className="rounded bg-[#222226] px-2 py-0.5 text-xs text-[#a1a1aa]">Phase 2 · Chat SSE</span>
+          <span className="rounded bg-[#222226] px-2 py-0.5 text-xs text-[#a1a1aa]">Phase 3 · Mémoire</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="phase2-mode" className="sr-only">Mode de réponse</label>
-          <select id="phase2-mode" value={settings.mode} onChange={(event) => handleModeChange(event.target.value as ChatMode)}
+          <label htmlFor="phase3-mode" className="sr-only">Mode de réponse</label>
+          <select id="phase3-mode" value={settings.mode} onChange={(event) => handleModeChange(event.target.value as ChatMode)}
             className="min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-3 text-sm">
             <option value="chat">Mode : chat</option><option value="work">Mode : work</option>
           </select>
-          <label htmlFor="phase2-model" className="sr-only">Modèle</label>
-          <select id="phase2-model" value={settings.selectedModel || DEFAULT_MODEL_ID} onChange={(event) => handleModelChange(event.target.value)}
+          <label htmlFor="phase3-model" className="sr-only">Modèle</label>
+          <select id="phase3-model" value={settings.selectedModel || DEFAULT_MODEL_ID} onChange={(event) => handleModelChange(event.target.value)}
             className="min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-3 text-sm">
             {MODEL_CATALOG.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
           </select>
@@ -241,9 +321,17 @@ export default function HomePage() {
         </div>
       </header>
       {statusBanner && <div role="status" aria-live="polite" className="border-b border-[#2e2e34] bg-[#18181b] px-4 py-2.5 text-sm">{statusBanner}</div>}
-      <ThreadView messages={activeThread?.messages ?? []} activeError={activeError}
-        onOpenSettings={() => setSettingsOpen(true)} onTriggerHunt={handleTriggerHunt} />
-      <Composer disabled={false} isStreaming={isStreaming} onSend={handleSendMessage} onStop={handleStopStream} />
+      <div className="flex flex-1 flex-col md:flex-row">
+        <Sidebar threads={threads} activeThreadId={activeThread?.id ?? null} searchQuery={searchQuery}
+          onSearchChange={handleSearchChange} onSelectThread={handleSelectThread}
+          onStartNewThread={handleStartNewThread} onRenameThread={handleRenameThread}
+          onDeleteThread={handleDeleteThread} />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ThreadView messages={activeThread?.messages ?? []} activeError={activeError}
+            onOpenSettings={() => setSettingsOpen(true)} onTriggerHunt={handleTriggerHunt} />
+          <Composer disabled={false} isStreaming={isStreaming} onSend={handleSendMessage} onStop={handleStopStream} />
+        </div>
+      </div>
       <SettingsDialog open={settingsOpen} settings={settings} onClose={() => setSettingsOpen(false)}
         onSaveAnthropicKey={handleSaveAnthropicKey} onClearAnthropicKey={handleClearAnthropicKey}
         onSaveGeminiKey={handleSaveGeminiKey} onSaveGithubToken={handleSaveGithubToken}
