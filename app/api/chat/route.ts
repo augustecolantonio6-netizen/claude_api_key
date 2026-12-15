@@ -60,7 +60,11 @@ export async function POST(request: Request): Promise<Response> {
 
   const encoder = new TextEncoder();
   const upstreamController = new AbortController();
-  const abortUpstream = () => upstreamController.abort();
+  let clientDisconnected = request.signal.aborted;
+  const abortUpstream = () => {
+    clientDisconnected = true;
+    upstreamController.abort();
+  };
   if (request.signal.aborted) abortUpstream();
   else request.signal.addEventListener("abort", abortUpstream, { once: true });
   const upstreamTimeout = setTimeout(() => upstreamController.abort(), 55_000);
@@ -88,18 +92,23 @@ export async function POST(request: Request): Promise<Response> {
           controller.enqueue(encoder.encode(encodeSseEvent({ type: "done" })));
         }
       } finally {
-        if (upstreamController.signal.aborted && !request.signal.aborted) {
-          controller.enqueue(encoder.encode(encodeSseEvent({
-            type: "error", status: 504, code: "UPSTREAM_TIMEOUT",
-            message: "Le fournisseur a dépassé le délai de réponse autorisé.",
-          })));
-          controller.enqueue(encoder.encode(encodeSseEvent({ type: "done" })));
+        if (upstreamController.signal.aborted && !clientDisconnected) {
+          try {
+            controller.enqueue(encoder.encode(encodeSseEvent({
+              type: "error", status: 504, code: "UPSTREAM_TIMEOUT",
+              message: "Le fournisseur a dépassé le délai de réponse autorisé.",
+            })));
+            controller.enqueue(encoder.encode(encodeSseEvent({ type: "done" })));
+          } catch {
+            // The downstream stream may already have been cancelled.
+          }
         }
         cleanup();
         try { controller.close(); } catch { /* Stream was already closed. */ }
       }
     },
     cancel() {
+      clientDisconnected = true;
       upstreamController.abort();
       cleanup();
     },
