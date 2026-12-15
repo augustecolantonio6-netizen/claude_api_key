@@ -86,7 +86,7 @@ export const ThreadView = memo(function ThreadView({ messages, activeError, onOp
       {activeError && <div role="alert" className="rounded-xl border border-[#c2643f] bg-[#18181b] p-4">
         <p className="text-sm font-medium text-[#f4f4f6]">{activeError.message}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onTriggerHunt} className="min-h-11 rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">Chasse GitHub</button>
+          <button type="button" onClick={onTriggerHunt} className="min-h-11 rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">Scanner mon dépôt</button>
           <button type="button" onClick={onOpenSettings} className="min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-4 text-sm font-medium hover:border-[#c2643f]">Ouvrir les paramètres</button>
         </div>
       </div>}
