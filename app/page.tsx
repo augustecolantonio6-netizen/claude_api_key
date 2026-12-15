@@ -137,7 +137,7 @@ export default function HomePage() {
           setActiveThread((previous) => {
             if (!previous) return previous;
             const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-              item.id === assistantMessage.id ? { ...item, text: accumulatedText || event.message, status: "error" } : item) };
+              item.id === assistantMessage.id ? { ...item, text: accumulatedText || event.message, status: "error" as const } : item) };
             void threadStore.save(failed);
             return failed;
           });
@@ -158,7 +158,7 @@ export default function HomePage() {
         setActiveThread((previous) => {
           if (!previous) return previous;
           const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, text: accumulatedText || message, status: "error" } : item) };
+            item.id === assistantMessage.id ? { ...item, text: accumulatedText || message, status: "error" as const } : item) };
           void threadStore.save(failed);
           return failed;
         });
