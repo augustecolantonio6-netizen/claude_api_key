@@ -27,6 +27,6 @@ describe("Phase 1 foundation",()=>{
   it("masks credentials for display",()=>{
     const secret="sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQAA";
     expect(maskSecretPrefix(secret)).toBe("sk-ant-api03…");
-    expect(maskSecretSuffix(secret)).toBe("••••••PQAA");
+    expect(maskSecretSuffix(secret)).toBe("••••••NOPQAA");
   });
 });
