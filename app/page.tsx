@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Composer } from "@/components/composer";
+import { SecurityScanPanel, type SecurityScanState } from "@/components/security-scan-panel";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { Sidebar } from "@/components/sidebar";
 import { ThreadView } from "@/components/thread";
@@ -28,6 +29,7 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [activeError, setActiveError] = useState<{ message: string; exhausted?: boolean } | null>(null);
+  const [securityScan, setSecurityScan] = useState<SecurityScanState>({ status: "idle" });
   const abortControllerRef = useRef<AbortController | null>(null);
   const activeThreadIdRef = useRef<string | null>(null);
   const threadListRequestRef = useRef(0);
@@ -293,8 +295,41 @@ export default function HomePage() {
     saveSelectedModel(model);
     setSettings((previous) => ({ ...previous, selectedModel: model }));
   }, []);
-  const handleTriggerHunt = useCallback(() => {
-    setStatusBanner("Le moteur de chasse GitHub (/api/hunt) sera ajouté en Phase 4. Le jeton GitHub peut déjà être enregistré dans les paramètres.");
+  const handleTriggerHunt = useCallback(async () => {
+    const githubToken = loadSettings().githubToken;
+    if (!githubToken) {
+      setStatusBanner("Ajoutez un jeton GitHub dans les paramètres pour analyser ce dépôt.");
+      setSettingsOpen(true);
+      return;
+    }
+    setSecurityScan({ status: "running" });
+    try {
+      const response = await fetch("/api/security-scan", {
+        method: "POST",
+        headers: { "x-github-token": githubToken },
+      });
+      const result = await response.json() as {
+        error?: string; repository?: string; scannedFiles?: number; skippedFiles?: number;
+        truncated?: boolean; findings?: SecurityScanState["findings"];
+      };
+      if (!response.ok) throw new Error(result.error || "Le scan GitHub a échoué.");
+      setSecurityScan({
+        status: "complete",
+        repository: result.repository,
+        scannedFiles: result.scannedFiles,
+        skippedFiles: result.skippedFiles,
+        truncated: result.truncated,
+        findings: result.findings ?? [],
+      });
+      setStatusBanner((result.findings?.length ?? 0) > 0
+        ? `${result.findings!.length} exposition(s) potentielle(s) détectée(s). Consultez le rapport du scan.`
+        : "Scan terminé : aucun motif de clé pris en charge détecté.");
+    } catch (error) {
+      setSecurityScan({
+        status: "error",
+        error: error instanceof Error ? error.message : "Le scan GitHub a échoué.",
+      });
+    }
   }, []);
 
   const keyState = settings.anthropicKey?.state ?? "absent";
@@ -326,6 +361,7 @@ export default function HomePage() {
         </div>
       </header>
       {statusBanner && <div role="status" aria-live="polite" className="border-b border-[#2e2e34] bg-[#18181b] px-4 py-2.5 text-sm">{statusBanner}</div>}
+      <SecurityScanPanel state={securityScan} onDismiss={() => setSecurityScan({ status: "idle" })} />
       <div className="flex flex-1 flex-col md:flex-row">
         <Sidebar threads={threads} activeThreadId={activeThread?.id ?? null} searchQuery={searchQuery}
           onSearchChange={handleSearchChange} onSelectThread={handleSelectThread}
