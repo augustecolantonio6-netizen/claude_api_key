@@ -1,6 +1,6 @@
 # claude_api_key
 
-A Next.js 15 application built in phases from the supplied project PDFs. Phase 1 provides the dark interface, settings and local persistence foundation. Phase 2 adds streaming chat through a server-side SSE relay for Anthropic and Google Gemini. Phase 3 adds persistent conversation history and memory management.
+A Next.js 16 application built in phases from the supplied project PDFs. Phase 1 provides the dark interface, settings and local persistence foundation. Phase 2 adds streaming chat through a server-side SSE relay for Anthropic and Google Gemini. Phase 3 adds persistent conversation history and memory management.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ The Phase 2 route applies a 30-request/minute in-memory rate limit per client IP
 
 Import this repository in Vercel. Framework preset: **Next.js**. Root directory: repository root. Build command: `npm run build`. Install command: `npm install`.
 
-No provider key is required as a Vercel environment variable for chat because the key is entered in browser settings and passed to the server route in a request header. Do not put personal API keys in source files or commit them. `ANTHROPIC_FALLBACK_URL` is an optional server-side override and is normally not needed.
+No provider key is required as a Vercel environment variable for chat because the key is entered in browser settings and passed to the server route in a request header. Do not put provider keys in source files or commit them. `GITHUB_TOKEN` is recommended as a Vercel environment variable for the repository security scan. `ANTHROPIC_FALLBACK_URL` is an optional server-side override and is normally not needed.
 
 ## Security notes
 
@@ -50,7 +50,7 @@ Provider keys and the optional GitHub token are stored in this browser's localSt
 
 The **Scanner mon dépôt** action audits only this repository (`augustecolantonio6-netizen/claude_api_key`) for common Anthropic, Google, and GitHub credential patterns. It reads the repository tree and bounded text files, then reports only the file path, line number, secret category, and a short SHA-256 fingerprint. It never searches public GitHub globally, validates credentials against a provider, or returns secret values.
 
-Enter a GitHub fine-grained personal access token with **Contents: read-only** access to this repository in Paramètres. The token is stored in this browser's localStorage and sent in a request header to this app's server route. Do not grant write or administration permissions for this scan. The scan is bounded to 80 files, 128 KiB per file, 50 findings, and a 45-second server budget. The existing process-local rate limiter also applies.
+Prefer setting `GITHUB_TOKEN` in Vercel Environment Variables with a GitHub fine-grained personal access token limited to **Contents: read-only** for this repository. A token entered in Paramètres is supported as a browser-local fallback and is stored unencrypted in localStorage. Do not grant write or administration permissions for this scan. The scan is bounded to 80 files, 128 KiB per file, 50 findings, and a 45-second server budget. The existing process-local rate limiter also applies.
 
 A finding is an indicator, not proof that a credential is active. If a real secret is exposed, revoke or rotate it with its provider, remove it from the repository history as appropriate, and enable GitHub Secret Scanning/push protection where available. This scanner is a limited safeguard, not a substitute for GitHub's native secret scanning.
 
