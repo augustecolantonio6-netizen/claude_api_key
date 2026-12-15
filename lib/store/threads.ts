@@ -5,87 +5,157 @@ import type { Thread, ThreadStore, ThreadSummary } from "@/lib/types";
 const DB_NAME = "claude-chat-db";
 const DB_VERSION = 1;
 const THREADS_STORE = "threads";
+
 interface ClaudeChatDbSchema extends DBSchema {
-  threads: { key: string; value: Thread; indexes: { "by-updatedAt": number } };
+  threads: {
+    key: string;
+    value: Thread;
+    indexes: { "by-updatedAt": number };
+  };
 }
+
 export class IndexedDbThreadStore implements ThreadStore {
   private dbPromise: Promise<IDBPDatabase<ClaudeChatDbSchema>> | null = null;
+  // A local tombstone blocks stale async writes after a deletion starts.
   private readonly deletedIds = new Set<string>();
+  // Serialize mutations for each thread so saves cannot overtake deletes.
   private readonly queues = new Map<string, Promise<void>>();
+  // Lowercased title + message corpus avoids rereading IndexedDB on each query.
+  private readonly searchCorpus = new Map<string, string>();
+
   private getDb(): Promise<IDBPDatabase<ClaudeChatDbSchema>> {
-    if (!this.dbPromise) this.dbPromise = openDB<ClaudeChatDbSchema>(DB_NAME,DB_VERSION,{
-      upgrade(db) {
-        if (!db.objectStoreNames.contains(THREADS_STORE)) {
-          const store = db.createObjectStore(THREADS_STORE,{keyPath:"id"});
-          store.createIndex("by-updatedAt","updatedAt");
-        }
-      }
-    });
+    if (!this.dbPromise) {
+      this.dbPromise = openDB<ClaudeChatDbSchema>(DB_NAME, DB_VERSION, {
+        upgrade(db) {
+          if (!db.objectStoreNames.contains(THREADS_STORE)) {
+            const store = db.createObjectStore(THREADS_STORE, { keyPath: "id" });
+            store.createIndex("by-updatedAt", "updatedAt");
+          }
+        },
+      });
+    }
     return this.dbPromise;
   }
-  private enqueue<T>(id: string, fn: () => Promise<T>): Promise<T> {
-    const previous = this.queues.get(id) ?? Promise.resolve();
-    const run = previous.catch(() => undefined).then(fn);
-    this.queues.set(id,run.then(() => undefined,() => undefined));
+
+  private updateCorpusCache(thread: Thread): void {
+    this.searchCorpus.set(
+      thread.id,
+      [thread.title, ...thread.messages.map((message) => message.text)]
+        .join("\n")
+        .toLowerCase(),
+    );
+  }
+
+  private enqueue<T>(threadId: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(threadId) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(operation);
+    this.queues.set(threadId, run.then(() => undefined, () => undefined));
     return run;
   }
+
   async list(): Promise<ThreadSummary[]> {
     const db = await this.getDb();
-    const all = await db.getAllFromIndex(THREADS_STORE,"by-updatedAt");
-    return all.filter(t => !t.deletedAt && !this.deletedIds.has(t.id)).sort((a,b)=>b.updatedAt-a.updatedAt).map(toThreadSummary);
+    const all = await db.getAllFromIndex(THREADS_STORE, "by-updatedAt");
+    return all
+      .filter((thread) => !thread.deletedAt && !this.deletedIds.has(thread.id))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((thread) => {
+        if (!this.searchCorpus.has(thread.id)) this.updateCorpusCache(thread);
+        return toThreadSummary(thread);
+      });
   }
+
   async get(id: string): Promise<Thread | null> {
     if (this.deletedIds.has(id)) return null;
-    const item = await (await this.getDb()).get(THREADS_STORE,id);
-    return !item || item.deletedAt ? null : item;
+    const thread = await (await this.getDb()).get(THREADS_STORE, id);
+    if (!thread || thread.deletedAt || this.deletedIds.has(id)) return null;
+    this.updateCorpusCache(thread);
+    return thread;
   }
+
   async save(thread: Thread): Promise<void> {
-    return this.enqueue(thread.id,async()=>{
+    return this.enqueue(thread.id, async () => {
       if (this.deletedIds.has(thread.id) || thread.deletedAt !== undefined) return;
       const db = await this.getDb();
-      const existing = await db.get(THREADS_STORE,thread.id);
+      const existing = await db.get(THREADS_STORE, thread.id);
       if (existing?.deletedAt || this.deletedIds.has(thread.id)) return;
-      await db.put(THREADS_STORE,{...thread,updatedAt:Math.max(thread.updatedAt,Date.now())});
+      const nextThread = { ...thread, updatedAt: Math.max(thread.updatedAt, Date.now()) };
+      await db.put(THREADS_STORE, nextThread);
+      this.updateCorpusCache(nextThread);
     });
   }
-  async rename(id: string,title: string): Promise<void> {
-    return this.enqueue(id,async()=>{
+
+  async rename(id: string, title: string): Promise<void> {
+    return this.enqueue(id, async () => {
       if (this.deletedIds.has(id)) return;
-      const value = title.trim(); if (!value) return;
-      const db = await this.getDb(); const existing = await db.get(THREADS_STORE,id);
-      if (!existing || existing.deletedAt) return;
-      await db.put(THREADS_STORE,{...existing,title:value.slice(0,70),updatedAt:Date.now()});
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const db = await this.getDb();
+      const existing = await db.get(THREADS_STORE, id);
+      if (!existing || existing.deletedAt || this.deletedIds.has(id)) return;
+      const updated = { ...existing, title: trimmed.slice(0, 70), updatedAt: Date.now() };
+      await db.put(THREADS_STORE, updated);
+      this.updateCorpusCache(updated);
     });
   }
+
   async remove(id: string): Promise<void> {
+    // Hide immediately, before waiting for queued physical deletion.
     this.deletedIds.add(id);
-    return this.enqueue(id,async()=>{
-      const db = await this.getDb(); const existing = await db.get(THREADS_STORE,id);
-      if (existing) await db.put(THREADS_STORE,{...existing,deletedAt:Date.now(),messages:[]});
-      await db.delete(THREADS_STORE,id);
+    this.searchCorpus.delete(id);
+    return this.enqueue(id, async () => {
+      const db = await this.getDb();
+      const existing = await db.get(THREADS_STORE, id);
+      if (existing) {
+        await db.put(THREADS_STORE, { ...existing, deletedAt: Date.now(), messages: [] });
+      }
+      await db.delete(THREADS_STORE, id);
     });
   }
+
   async search(query: string): Promise<ThreadSummary[]> {
-    const q=query.trim().toLowerCase(); const all=await this.list(); if (!q) return all;
-    const db=await this.getDb(); const matched:ThreadSummary[]=[];
-    for (const summary of all) {
-      if (summary.title.toLowerCase().includes(q)) { matched.push(summary); continue; }
-      const thread=await db.get(THREADS_STORE,summary.id);
-      if (thread && !thread.deletedAt && thread.messages.some(m=>m.text.toLowerCase().includes(q))) matched.push(summary);
-    }
-    return matched;
-  }
-  async reconcileStaleStreaming(): Promise<number> {
-    const db=await this.getDb(); const all=await db.getAll(THREADS_STORE); let changed=0;
-    for (const thread of all) {
-      if (thread.deletedAt || this.deletedIds.has(thread.id)) continue;
-      const result=reconcileStreamingMessages(thread.messages);
-      if (result.changedCount) {
-        changed+=result.changedCount;
-        await db.put(THREADS_STORE,{...thread,messages:result.messages,updatedAt:Date.now()});
+    const normalized = query.trim().toLowerCase();
+    const summaries = await this.list();
+    if (!normalized) return summaries;
+
+    const missingIds = summaries
+      .map((summary) => summary.id)
+      .filter((id) => !this.searchCorpus.has(id));
+
+    if (missingIds.length > 0) {
+      const db = await this.getDb();
+      for (const id of missingIds) {
+        const thread = await db.get(THREADS_STORE, id);
+        if (thread && !thread.deletedAt && !this.deletedIds.has(id)) {
+          this.updateCorpusCache(thread);
+        }
       }
     }
-    return changed;
+
+    return summaries.filter((summary) => {
+      const corpus = this.searchCorpus.get(summary.id);
+      return corpus !== undefined
+        ? corpus.includes(normalized)
+        : summary.title.toLowerCase().includes(normalized);
+    });
+  }
+
+  async reconcileStaleStreaming(): Promise<number> {
+    const db = await this.getDb();
+    const all = await db.getAll(THREADS_STORE);
+    let totalChanged = 0;
+    for (const thread of all) {
+      if (thread.deletedAt || this.deletedIds.has(thread.id)) continue;
+      const result = reconcileStreamingMessages(thread.messages);
+      if (result.changedCount > 0) {
+        totalChanged += result.changedCount;
+        const reconciled = { ...thread, messages: result.messages, updatedAt: Date.now() };
+        await db.put(THREADS_STORE, reconciled);
+        this.updateCorpusCache(reconciled);
+      }
+    }
+    return totalChanged;
   }
 }
+
 export const threadStore: ThreadStore = new IndexedDbThreadStore();
