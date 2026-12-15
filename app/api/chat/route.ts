@@ -44,7 +44,7 @@ export async function POST(request: Request): Promise<Response> {
   catch { return Response.json({ error: "JSON invalide dans le corps de requête." }, { status: 400 }); }
   const parsed = ChatRequestBodySchema.safeParse(payload);
   if (!parsed.success) {
-    return Response.json({ error: "Paramètres de requête invalides.", details: parsed.error.flatten() }, { status: 400 });
+    return Response.json({ error: "Paramètres de requête invalides.", details: z.flattenError(parsed.error) }, { status: 400 });
   }
 
   const { threadId, model, mode, messages } = parsed.data;
