@@ -340,7 +340,7 @@ export default function HomePage() {
     saveSelectedModel(model);
     setSettings((previous) => ({ ...previous, selectedModel: model }));
   }, []);
-  const handleTriggerHunt = useCallback(async () => {
+  const handleSecurityScan = useCallback(async () => {
     const githubToken = loadSettings().githubToken;
     if (!githubToken) {
       setStatusBanner("Ajoutez un jeton GitHub dans les paramètres pour analyser ce dépôt.");
@@ -414,14 +414,14 @@ export default function HomePage() {
           onDeleteThread={handleDeleteThread} />
         <div className="flex min-h-0 flex-1 flex-col">
           <ThreadView messages={activeThread?.messages ?? []} activeError={activeError}
-            onOpenSettings={() => setSettingsOpen(true)} onTriggerHunt={handleTriggerHunt} />
+            onOpenSettings={() => setSettingsOpen(true)} onSecurityScan={handleSecurityScan} />
           <Composer disabled={false} isStreaming={isStreaming} onSend={handleSendMessage} onStop={handleStopStream} />
         </div>
       </div>
       <SettingsDialog open={settingsOpen} settings={settings} onClose={() => setSettingsOpen(false)}
         onSaveAnthropicKey={handleSaveAnthropicKey} onClearAnthropicKey={handleClearAnthropicKey}
         onSaveGeminiKey={handleSaveGeminiKey} onSaveGithubToken={handleSaveGithubToken}
-        onTriggerHunt={handleTriggerHunt} />
+        onSecurityScan={handleSecurityScan} />
     </div>
   );
 }
