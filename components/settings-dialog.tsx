@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { maskSecretSuffix } from "@/lib/thread-utils";
 import type { AppSettings, KeyLifecycleState } from "@/lib/types";
 
@@ -45,7 +45,7 @@ export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClear
   const maskedA=maskSecretSuffix(settings.anthropicKey?.value);
   const maskedG=maskSecretSuffix(settings.geminiKey?.value);
   const maskedGithub=maskSecretSuffix(settings.githubToken);
-  function submit(event:React.FormEvent<HTMLFormElement>){
+  function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(anthropic.trim()) onSaveAnthropicKey(anthropic.trim());
     if(gemini.trim()) onSaveGeminiKey(gemini.trim());
@@ -68,7 +68,7 @@ export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClear
             {settings.anthropicKey && <button type="button" onClick={()=>{onClearAnthropicKey();setAnthropic("");}} className={action}>Effacer la clé</button>}
           </div>
         </section>
-        <section className="space-y-2"><label htmlFor="github-token" className="text-sm font-medium">Jeton GitHub {maskedGithub && <span className="text-xs text-[#a1a1aa]">Enregistré : {maskedGithub}</span>}</label><input id="github-token" type="password" autoComplete="new-password" value={github} onChange={e=>setGithub(e.target.value)} placeholder="github_pat_..." className={field}/></section>
+        <section className="space-y-2"><label htmlFor="github-token" className="text-sm font-medium">Jeton GitHub {maskedGithub && <span className="text-xs text-[#a1a1aa]">Enregistré : {maskedGithub}</span>}</label><input id="github-token" type="password" autoComplete="new-password" value={github} onChange={e=>setGithub(e.target.value)} placeholder="Saisir pour remplacer le jeton enregistré" className={field}/>{settings.githubToken && <button type="button" onClick={()=>{onSaveGithubToken("");setGithub("");}} className={action}>Effacer le jeton GitHub</button>}</section>
         <section className="space-y-2"><label htmlFor="gemini-key" className="text-sm font-medium">Clé Google Gemini (facultatif) {maskedG && <span className="text-xs text-[#a1a1aa]">Enregistrée : {maskedG}</span>}</label><input id="gemini-key" type="password" autoComplete="new-password" value={gemini} onChange={e=>setGemini(e.target.value)} placeholder="AIza..." className={field}/></section>
         <p className="text-xs leading-relaxed text-[#a1a1aa]">Les clés sont conservées dans le stockage local de ce navigateur. Elles ne sont pas chiffrées : évitez les appareils partagés.</p>
         <div className="flex justify-end gap-3 border-t border-[#2e2e34] pt-4"><button type="button" onClick={onClose} className={action}>Annuler</button><button type="submit" className="min-h-11 rounded-lg bg-[#c2643f] px-5 text-sm font-medium text-white hover:bg-[#a85230]">Enregistrer</button></div>
