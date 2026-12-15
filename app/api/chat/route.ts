@@ -59,11 +59,21 @@ export async function POST(request: Request): Promise<Response> {
   const apiKey = providedKey!.trim();
 
   const encoder = new TextEncoder();
+  const upstreamController = new AbortController();
+  const abortUpstream = () => upstreamController.abort();
+  if (request.signal.aborted) abortUpstream();
+  else request.signal.addEventListener("abort", abortUpstream, { once: true });
+  const upstreamTimeout = setTimeout(() => upstreamController.abort(), 55_000);
+  const cleanup = () => {
+    clearTimeout(upstreamTimeout);
+    request.signal.removeEventListener("abort", abortUpstream);
+  };
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const upstream = provider === "anthropic"
-        ? streamAnthropicChat({ apiKey, model, mode, messages, signal: request.signal })
-        : streamGeminiChat({ apiKey, model, mode, messages, signal: request.signal });
+        ? streamAnthropicChat({ apiKey, model, mode, messages, signal: upstreamController.signal })
+        : streamGeminiChat({ apiKey, model, mode, messages, signal: upstreamController.signal });
       try {
         for await (const event of upstream) {
           if (request.signal.aborted) break;
@@ -78,10 +88,21 @@ export async function POST(request: Request): Promise<Response> {
           controller.enqueue(encoder.encode(encodeSseEvent({ type: "done" })));
         }
       } finally {
+        if (upstreamController.signal.aborted && !request.signal.aborted) {
+          controller.enqueue(encoder.encode(encodeSseEvent({
+            type: "error", status: 504, code: "UPSTREAM_TIMEOUT",
+            message: "Le fournisseur a dépassé le délai de réponse autorisé.",
+          })));
+          controller.enqueue(encoder.encode(encodeSseEvent({ type: "done" })));
+        }
+        cleanup();
         try { controller.close(); } catch { /* Stream was already closed. */ }
       }
     },
-    cancel() { /* request.signal aborts the upstream fetch when the client disconnects. */ },
+    cancel() {
+      upstreamController.abort();
+      cleanup();
+    },
   });
   return new Response(stream, { status: 200, headers: createSseResponseHeaders() });
 }
