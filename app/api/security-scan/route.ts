@@ -117,7 +117,8 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "Trop de scans. Réessayez plus tard." }, 429);
   }
 
-  const token = request.headers.get("x-github-token")?.trim();
+  // Prefer a server-side PAT on Vercel; browser-local storage is a fallback only.
+  const token = process.env.GITHUB_TOKEN?.trim() || request.headers.get("x-github-token")?.trim();
   if (!token) {
     return json({ error: "Ajoutez un jeton GitHub dans les paramètres." }, 400);
   }
