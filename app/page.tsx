@@ -197,9 +197,9 @@ export default function HomePage() {
     };
 
     setActiveThread(workingThread);
-    window.localStorage.setItem(LAST_ACTIVE_THREAD_KEY, workingThread.id);
 
     try {
+      window.localStorage.setItem(LAST_ACTIVE_THREAD_KEY, workingThread.id);
       await threadStore.save(workingThread);
       await refreshThreadList();
       if (controller.signal.aborted) {
@@ -414,7 +414,7 @@ export default function HomePage() {
           onDeleteThread={handleDeleteThread} />
         <div className="flex min-h-0 flex-1 flex-col">
           <ThreadView messages={activeThread?.messages ?? []} activeError={activeError}
-            onOpenSettings={() => setSettingsOpen(true)} onSecurityScan={handleSecurityScan} />
+            onOpenSettings={() => setSettingsOpen(true)} />
           <Composer disabled={false} isStreaming={isStreaming} onSend={handleSendMessage} onStop={handleStopStream} />
         </div>
       </div>
