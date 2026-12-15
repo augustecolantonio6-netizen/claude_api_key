@@ -26,7 +26,7 @@ function familyTier(id: string): number {
   return value.includes("opus") ? 3 : value.includes("sonnet") ? 2 : value.includes("haiku") ? 1 : 0;
 }
 function versionTuple(id: string): number[] {
-  return (id.replace(/-\\d{8}$/, "").match(/\\d+/g) ?? []).map(Number);
+  return (id.replace(/-\d{8}$/, "").match(/\d+/g) ?? []).map(Number);
 }
 export function selectHighestCapabilityAnthropicModel(ids: string[]): string | null {
   const candidates = ids.map(id => id.trim()).filter(id => id.toLowerCase().startsWith("claude-") && familyTier(id) > 0);
