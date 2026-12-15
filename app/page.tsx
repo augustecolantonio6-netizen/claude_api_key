@@ -31,6 +31,7 @@ export default function HomePage() {
   const [activeError, setActiveError] = useState<{ message: string; exhausted?: boolean } | null>(null);
   const [securityScan, setSecurityScan] = useState<SecurityScanState>({ status: "idle" });
   const abortControllerRef = useRef<AbortController | null>(null);
+  const sendInFlightRef = useRef(false);
   const activeThreadIdRef = useRef<string | null>(null);
   const threadListRequestRef = useRef(0);
   const selectionRequestRef = useRef(0);
@@ -142,7 +143,10 @@ export default function HomePage() {
   }, []);
 
   const handleSendMessage = useCallback(async (text: string) => {
-    if (isStreaming) return;
+    // React state updates are asynchronous; this ref closes the double-submit
+    // window before the first IndexedDB await completes.
+    if (sendInFlightRef.current || isStreaming) return;
+
     const currentSettings = loadSettings();
     const model = currentSettings.selectedModel || DEFAULT_MODEL_ID;
     const provider = resolveProviderFromModel(model);
@@ -159,7 +163,12 @@ export default function HomePage() {
       return;
     }
 
+    sendInFlightRef.current = true;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setIsStreaming(true);
     setActiveError(null);
+
     const now = Date.now();
     const threadId = activeThread?.id ?? generateUuidV7();
     const userMessage: Message = { id: generateUuidV7(), role: "user", text, attachments: [], status: "done", createdAt: now };
@@ -173,36 +182,57 @@ export default function HomePage() {
       : { id: threadId, title: deriveThreadTitle(text), createdAt: now, updatedAt: now,
           model, mode: currentSettings.mode, messages: baseMessages };
 
+    let liveThread = workingThread;
+    let accumulatedText = "";
+    let streamHadError = false;
+
+    const commitThread = (next: Thread, persist = false) => {
+      liveThread = next;
+      setActiveThread((previous) => previous?.id === threadId ? next : previous);
+      if (persist) {
+        void threadStore.save(next).then(() => refreshThreadList()).catch(() => {
+          setStatusBanner("Impossible d'enregistrer la dernière mise à jour de la conversation.");
+        });
+      }
+    };
+
     setActiveThread(workingThread);
     window.localStorage.setItem(LAST_ACTIVE_THREAD_KEY, workingThread.id);
-    await threadStore.save(workingThread);
-    await refreshThreadList();
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setIsStreaming(true);
-    const headerName = getKeyHeaderName(provider);
-    const historyForApi = baseMessages.filter((message) => message.id !== assistantMessage.id);
-    let accumulatedText = "";
 
     try {
+      await threadStore.save(workingThread);
+      await refreshThreadList();
+      if (controller.signal.aborted) {
+        const stopped: Thread = {
+          ...liveThread,
+          updatedAt: Date.now(),
+          messages: liveThread.messages.map((item) =>
+            item.id === assistantMessage.id ? { ...item, status: "done" as const } : item),
+        };
+        commitThread(stopped, true);
+        return;
+      }
+
+      const headerName = getKeyHeaderName(provider);
+      const historyForApi = baseMessages.filter((message) => message.id !== assistantMessage.id);
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json", [headerName]: keyRecord.value },
         body: JSON.stringify({ threadId: workingThread.id, model, mode: currentSettings.mode, messages: historyForApi }),
         signal: controller.signal,
       });
+
       if (!response.ok) {
         const errorBody = await response.json().catch(() => ({})) as { error?: string };
         const message = errorBody.error || "Erreur lors de la communication avec le serveur de chat.";
-        setActiveError({ message });
-        setActiveThread((previous) => {
-          if (!previous) return previous;
-          const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, text: message, status: "error" as const } : item) };
-          void threadStore.save(failed).then(() => refreshThreadList());
-          return failed;
-        });
+        if (activeThreadIdRef.current === threadId) setActiveError({ message });
+        const failed: Thread = {
+          ...liveThread,
+          updatedAt: Date.now(),
+          messages: liveThread.messages.map((item) =>
+            item.id === assistantMessage.id ? { ...item, text: message, status: "error" as const } : item),
+        };
+        commitThread(failed, true);
         return;
       }
       if (!response.body) throw new Error("Flux SSE vide");
@@ -210,57 +240,72 @@ export default function HomePage() {
       for await (const event of readSseEvents<ChatStreamEvent>(response.body, controller.signal)) {
         if (event.type === "delta") {
           accumulatedText += event.text;
-          setActiveThread((previous) => previous ? ({ ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "streaming" as const } : item) }) : previous);
+          commitThread({
+            ...liveThread,
+            updatedAt: Date.now(),
+            messages: liveThread.messages.map((item) =>
+              item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "streaming" as const } : item),
+          });
         } else if (event.type === "usage") {
-          setActiveThread((previous) => previous ? ({ ...previous, messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, usage: event.usage } : item) }) : previous);
+          commitThread({
+            ...liveThread,
+            messages: liveThread.messages.map((item) =>
+              item.id === assistantMessage.id ? { ...item, usage: event.usage } : item),
+          });
         } else if (event.type === "error") {
-          setActiveError({ message: event.message, exhausted: event.exhausted });
+          streamHadError = true;
+          if (activeThreadIdRef.current === threadId) {
+            setActiveError({ message: event.message, exhausted: event.exhausted });
+          }
           if (event.exhausted && provider === "anthropic") {
             const updated = updateAnthropicKeyState("exhausted");
             setSettings((previous) => ({ ...previous, anthropicKey: updated }));
           }
-          setActiveThread((previous) => {
-            if (!previous) return previous;
-            const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-              item.id === assistantMessage.id ? { ...item, text: accumulatedText || event.message, status: "error" as const } : item) };
-            void threadStore.save(failed).then(() => refreshThreadList());
-            return failed;
-          });
+          const failed: Thread = {
+            ...liveThread,
+            updatedAt: Date.now(),
+            messages: liveThread.messages.map((item) =>
+              item.id === assistantMessage.id
+                ? { ...item, text: accumulatedText || event.message, status: "error" as const }
+                : item),
+          };
+          commitThread(failed, true);
         } else if (event.type === "done") {
-          setActiveThread((previous) => {
-            if (!previous) return previous;
-            const completed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-              item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: item.status === "error" ? "error" : "done" } : item) };
-            void threadStore.save(completed).then(() => refreshThreadList());
-            return completed;
-          });
+          const completed: Thread = {
+            ...liveThread,
+            updatedAt: Date.now(),
+            messages: liveThread.messages.map((item) =>
+              item.id === assistantMessage.id
+                ? { ...item, text: accumulatedText, status: streamHadError ? "error" as const : "done" as const }
+                : item),
+          };
+          commitThread(completed, true);
         }
       }
     } catch (error) {
       if (!controller.signal.aborted) {
         const message = error instanceof Error ? error.message : "Connexion interrompue pendant la réponse.";
-        setActiveError({ message });
-        setActiveThread((previous) => {
-          if (!previous) return previous;
-          const failed: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, text: accumulatedText || message, status: "error" as const } : item) };
-          void threadStore.save(failed).then(() => refreshThreadList());
-          return failed;
-        });
+        if (activeThreadIdRef.current === threadId) setActiveError({ message });
+        const failed: Thread = {
+          ...liveThread,
+          updatedAt: Date.now(),
+          messages: liveThread.messages.map((item) =>
+            item.id === assistantMessage.id ? { ...item, text: accumulatedText || message, status: "error" as const } : item),
+        };
+        commitThread(failed, true);
       } else {
-        setActiveThread((previous) => {
-          if (!previous) return previous;
-          const stopped: Thread = { ...previous, updatedAt: Date.now(), messages: previous.messages.map((item) =>
-            item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "done" as const } : item) };
-          void threadStore.save(stopped).then(() => refreshThreadList());
-          return stopped;
-        });
+        const stopped: Thread = {
+          ...liveThread,
+          updatedAt: Date.now(),
+          messages: liveThread.messages.map((item) =>
+            item.id === assistantMessage.id ? { ...item, text: accumulatedText, status: "done" as const } : item),
+        };
+        commitThread(stopped, true);
       }
     } finally {
+      sendInFlightRef.current = false;
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
       setIsStreaming(false);
-      abortControllerRef.current = null;
     }
   }, [activeThread, isStreaming, refreshThreadList]);
 
