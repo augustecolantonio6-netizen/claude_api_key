@@ -45,6 +45,25 @@ describe("Phase 2 — pipeline de chat SSE et gestion d'erreurs", () => {
     expect(events.at(-1)?.type).toBe("done");
   });
 
+  it("parses SSE with CRLF delimiters split across network chunks", async () => {
+    const payload = JSON.stringify({ type: "delta", text: "CRLF works" });
+    const chunks = [
+      "event: delta\\r",
+      `\\ndata: ${payload}\\r`,
+      "\\n\\r",
+      "\\n",
+    ].map((chunk) => new TextEncoder().encode(chunk));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const events: ChatStreamEvent[] = [];
+    for await (const event of readSseEvents<ChatStreamEvent>(stream)) events.push(event);
+    expect(events).toEqual([{ type: "delta", text: "CRLF works" }]);
+  });
+
   it("mappe les erreurs fournisseur vers les messages français attendus", () => {
     expect(mapUpstreamErrorToFrench(402, "", "anthropic").message).toContain("Crédits épuisés");
     expect(mapUpstreamErrorToFrench(400, "Your credit balance is too low", "anthropic").exhausted).toBe(true);
