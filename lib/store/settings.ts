@@ -71,8 +71,8 @@ export async function runSilentKeyRevalidation(probeFn?: (key: string) => Promis
     const next = { ...current, state: ok ? "active" as const : "rejected" as const, verifiedAt: ok ? Date.now() : current.verifiedAt };
     saveAnthropicKeyRecord(next); return next;
   } catch {
-    const next = { ...current, state: "rejected" as const };
-    saveAnthropicKeyRecord(next); return next;
+    // A network/CORS failure is not proof that the provider rejected the key.
+    return current;
   }
 }
 async function defaultAnthropicKeyProbe(key: string): Promise<boolean> {
