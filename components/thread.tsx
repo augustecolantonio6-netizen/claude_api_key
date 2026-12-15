@@ -33,8 +33,8 @@ function renderMarkdownLiteHtml(markdown: string): string {
       .replace(/^### (.+)$/gm, '<h3 class="mt-3 mb-1.5 text-sm font-semibold text-[#f4f4f6]">$1</h3>')
       .replace(/^## (.+)$/gm, '<h2 class="mt-3.5 mb-1.5 text-base font-semibold text-[#f4f4f6]">$1</h2>')
       .replace(/^# (.+)$/gm, '<h1 class="mt-4 mb-2 text-lg font-semibold text-[#f4f4f6]">$1</h1>')
-      .replace(/\\*\\*([^*]+)\\*\\*/g, '<strong class="font-semibold text-[#f4f4f6]">$1</strong>')
-      .replace(/*([^*\n]+)*/g, '<em class="italic">$1</em>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-[#f4f4f6]">$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em class="italic">$1</em>')
       .replace(/`([^`\n]+)`/g, '<code class="rounded bg-[#222226] px-1.5 py-0.5 text-xs text-[#f4f4f6]">$1</code>')
       .replace(/\n\n+/g, '</p><p class="mt-2.5 leading-relaxed">')
       .replace(/\n/g, "<br />");
