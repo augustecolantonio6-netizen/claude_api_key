@@ -5,8 +5,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   { id: "claude-opus-4-7", label: "Claude Opus 4.7", provider: "anthropic", family: "opus", rank: 300 },
   { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", provider: "anthropic", family: "sonnet", rank: 200 },
   { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", provider: "anthropic", family: "haiku", rank: 100 },
-  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "google", family: "gemini", rank: 250 },
-  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", provider: "google", family: "gemini", rank: 150 }
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", provider: "google", family: "gemini", rank: 280 },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", provider: "google", family: "gemini", rank: 240 },
+  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (legacy alias)", provider: "google", family: "gemini", rank: 250 },
+  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (legacy alias)", provider: "google", family: "gemini", rank: 150 }
 ];
 export const DEFAULT_MODEL_ID = "claude-opus-4-7";
 export const ANTHROPIC_VERSION_HEADER = "2026-10-21";
