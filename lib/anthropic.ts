@@ -1,4 +1,4 @@
-import { Agent, fetch as undiciFetch } from "undici";
+import { Agent } from "undici";
 import { ANTHROPIC_VERSION_HEADER } from "@/lib/providers";
 import type { ChatStreamEvent } from "@/lib/sse";
 import type { ChatMode, Message, Provider } from "@/lib/types";
@@ -62,7 +62,7 @@ function getAnthropicBaseUrl(): string {
   return process.env.ANTHROPIC_FALLBACK_URL?.trim().replace(/\/+$/, "") || "https://api.anthropic.com";
 }
 
-async function* providerEvents(response: Response, provider: Provider, signal: AbortSignal): AsyncGenerator<Record<string, unknown>> {
+async function* providerEvents(response: Response, signal: AbortSignal): AsyncGenerator<Record<string, unknown>> {
   if (!response.body) return;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -90,13 +90,14 @@ async function* providerEvents(response: Response, provider: Provider, signal: A
   }
 }
 
-async function requestProvider(url: string, init: Parameters<typeof undiciFetch>[1]): Promise<Response> {
+async function requestProvider(url: string, init: RequestInit): Promise<Response> {
   try {
-    return await undiciFetch(url, { ...init, dispatcher: upstreamDispatcher }) as unknown as Response;
+    // Node 22 fetch is powered by undici; the Agent enables upstream keep-alive.
+    return await fetch(url, { ...init, dispatcher: upstreamDispatcher } as RequestInit);
   } catch (error) {
-    // Node 22's built-in fetch is a fallback if the undici dispatcher cannot be used.
-    if (init?.signal?.aborted) throw error;
-    return await fetch(url, init as RequestInit);
+    if (init.signal?.aborted) throw error;
+    // Retry once without the custom dispatcher as a compatibility fallback.
+    return await fetch(url, init);
   }
 }
 
@@ -131,7 +132,7 @@ export async function* streamAnthropicChat(params: {
     yield { type: "done" }; return;
   }
   let inputTokens = 0, outputTokens = 0;
-  for await (const event of providerEvents(response, "anthropic", params.signal)) {
+  for await (const event of providerEvents(response, params.signal)) {
     const type = event.type;
     if (type === "content_block_delta") {
       const delta = event.delta as Record<string, unknown> | undefined;
@@ -185,7 +186,7 @@ export async function* streamGeminiChat(params: {
     yield { type: "done" }; return;
   }
   let inputTokens = 0, outputTokens = 0;
-  for await (const event of providerEvents(response, "google", params.signal)) {
+  for await (const event of providerEvents(response, params.signal)) {
     const candidates = event.candidates as Array<Record<string, unknown>> | undefined;
     const parts = (candidates?.[0]?.content as Record<string, unknown> | undefined)?.parts as Array<Record<string, unknown>> | undefined;
     for (const part of parts ?? []) if (typeof part.text === "string" && part.text) yield { type: "delta", text: part.text };
