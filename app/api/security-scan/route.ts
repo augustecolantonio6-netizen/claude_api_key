@@ -14,7 +14,6 @@ const RAW_BASE = "https://raw.githubusercontent.com";
 const MAX_FILES = 80;
 const MAX_FILE_BYTES = 128 * 1024;
 const MAX_FINDINGS = 50;
-const FETCH_TIMEOUT_MS = 5_000;
 
 type SecretKind = "Anthropic API key" | "Google API key" | "GitHub token";
 interface ScanFinding {
@@ -132,15 +131,17 @@ export async function POST(request: Request): Promise<Response> {
       tree?: Array<{ path?: string; type?: string; size?: number }>;
     }>(treeUrl, token, controller.signal);
 
-    const files = (tree.tree ?? [])
-      .filter((entry) => entry.type === "blob" && typeof entry.path === "string")
+    const blobEntries = (tree.tree ?? []).filter(
+      (entry) => entry.type === "blob" && typeof entry.path === "string",
+    );
+    const files = blobEntries
       .filter((entry) => isScannableTextPath(entry.path!))
       .filter((entry) => typeof entry.size === "number" && entry.size <= MAX_FILE_BYTES)
       .slice(0, MAX_FILES);
 
     const findings: ScanFinding[] = [];
     let scannedFiles = 0;
-    let skippedFiles = Math.max(0, (tree.tree?.length ?? 0) - files.length);
+    let skippedFiles = Math.max(0, blobEntries.length - files.length);
 
     // Keep requests sequential and bounded. This is a small, repo-scoped audit,
     // not a high-volume crawler.
