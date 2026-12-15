@@ -17,7 +17,7 @@ import { readSseEvents, type ChatStreamEvent } from "@/lib/sse";
 import type { AppSettings, ChatMode, Message, Thread } from "@/lib/types";
 
 export default function HomePage() {
-  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [settings, setSettings] = useState<AppSettings>({ anthropicKey: null, geminiKey: null, githubToken: null, selectedModel: DEFAULT_MODEL_ID, mode: "chat" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [activeThread, setActiveThread] = useState<Thread | null>(null);
@@ -30,6 +30,7 @@ export default function HomePage() {
     void (async () => {
       try {
         const initialSettings = loadSettings();
+        setSettings(initialSettings);
         if (!initialSettings.anthropicKey?.value && !initialSettings.geminiKey?.value) setSettingsOpen(true);
         const reconciledCount = await threadStore.reconcileStaleStreaming();
         if (active && reconciledCount > 0) setStatusBanner(`${reconciledCount} message(s) interrompu(s) ont été marqués en erreur.`);
