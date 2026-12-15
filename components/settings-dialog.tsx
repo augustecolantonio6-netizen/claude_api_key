@@ -64,7 +64,7 @@ export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClear
           <label htmlFor="anthropic-key" className="text-xs text-[#a1a1aa]">Saisir ou remplacer la clé (champ masqué)</label>
           <input id="anthropic-key" type="password" autoComplete="new-password" value={anthropic} onChange={e=>setAnthropic(e.target.value)} placeholder="sk-ant-..." className={field}/>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={()=>{onClose();onTriggerHunt();}} className="min-h-11 rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">Chasse GitHub (phase ultérieure)</button>
+            <button type="button" onClick={()=>{onClose();onTriggerHunt();}} className="min-h-11 rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">Scanner mon dépôt</button>
             {settings.anthropicKey && <button type="button" onClick={()=>{onClearAnthropicKey();setAnthropic("");}} className={action}>Effacer la clé</button>}
           </div>
         </section>
