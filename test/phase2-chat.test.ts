@@ -48,10 +48,10 @@ describe("Phase 2 — pipeline de chat SSE et gestion d'erreurs", () => {
   it("parses SSE with CRLF delimiters split across network chunks", async () => {
     const payload = JSON.stringify({ type: "delta", text: "CRLF works" });
     const chunks = [
-      "event: delta\\r",
-      `\\ndata: ${payload}\\r`,
-      "\\n\\r",
-      "\\n",
+      "event: delta\r",
+      `\ndata: ${payload}\r`,
+      "\n\r",
+      "\n",
     ].map((chunk) => new TextEncoder().encode(chunk));
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
