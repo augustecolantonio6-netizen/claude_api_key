@@ -23,9 +23,11 @@ export class IndexedDbThreadStore implements ThreadStore {
   // Lowercased title + message corpus avoids rereading IndexedDB on each query.
   private readonly searchCorpus = new Map<string, string>();
 
+  constructor(private readonly dbName = DB_NAME) {}
+
   private getDb(): Promise<IDBPDatabase<ClaudeChatDbSchema>> {
     if (!this.dbPromise) {
-      this.dbPromise = openDB<ClaudeChatDbSchema>(DB_NAME, DB_VERSION, {
+      this.dbPromise = openDB<ClaudeChatDbSchema>(this.dbName, DB_VERSION, {
         upgrade(db) {
           if (!db.objectStoreNames.contains(THREADS_STORE)) {
             const store = db.createObjectStore(THREADS_STORE, { keyPath: "id" });
@@ -142,17 +144,26 @@ export class IndexedDbThreadStore implements ThreadStore {
 
   async reconcileStaleStreaming(): Promise<number> {
     const db = await this.getDb();
-    const all = await db.getAll(THREADS_STORE);
+    const ids = (await db.getAllKeys(THREADS_STORE)).filter(
+      (id): id is string => typeof id === "string",
+    );
     let totalChanged = 0;
-    for (const thread of all) {
-      if (thread.deletedAt || this.deletedIds.has(thread.id)) continue;
-      const result = reconcileStreamingMessages(thread.messages);
-      if (result.changedCount > 0) {
-        totalChanged += result.changedCount;
-        const reconciled = { ...thread, messages: result.messages, updatedAt: Date.now() };
+
+    // Reconcile through the same per-thread queue as save/rename/delete. This
+    // prevents a reload recovery write from racing a deletion or a newer save.
+    for (const id of ids) {
+      const changed = await this.enqueue(id, async () => {
+        if (this.deletedIds.has(id)) return 0;
+        const current = await db.get(THREADS_STORE, id);
+        if (!current || current.deletedAt || this.deletedIds.has(id)) return 0;
+        const result = reconcileStreamingMessages(current.messages);
+        if (result.changedCount === 0) return 0;
+        const reconciled = { ...current, messages: result.messages, updatedAt: Date.now() };
         await db.put(THREADS_STORE, reconciled);
         this.updateCorpusCache(reconciled);
-      }
+        return result.changedCount;
+      });
+      totalChanged += changed;
     }
     return totalChanged;
   }
