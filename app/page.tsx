@@ -30,12 +30,15 @@ export default function HomePage() {
   const [activeError, setActiveError] = useState<{ message: string; exhausted?: boolean } | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const activeThreadIdRef = useRef<string | null>(null);
+  const threadListRequestRef = useRef(0);
+  const selectionRequestRef = useRef(0);
   activeThreadIdRef.current = activeThread?.id ?? null;
 
   const refreshThreadList = useCallback(async (query?: string) => {
+    const requestId = ++threadListRequestRef.current;
     const currentQuery = query !== undefined ? query : searchQuery;
     const next = currentQuery.trim() ? await threadStore.search(currentQuery) : await threadStore.list();
-    setThreads(next);
+    if (requestId === threadListRequestRef.current) setThreads(next);
   }, [searchQuery]);
 
   useEffect(() => {
@@ -76,26 +79,27 @@ export default function HomePage() {
     return () => { active = false; abortControllerRef.current?.abort(); };
   }, []);
 
-  const handleSearchChange = useCallback(async (query: string) => {
+  const handleSearchChange = useCallback((query: string) => {
     setSearchQuery(query);
-    const results = query.trim() ? await threadStore.search(query) : await threadStore.list();
-    setThreads(results);
-  }, []);
+    void refreshThreadList(query);
+  }, [refreshThreadList]);
 
   const handleSelectThread = useCallback(async (id: string) => {
+    const requestId = ++selectionRequestRef.current;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
       setIsStreaming(false);
     }
     const selected = await threadStore.get(id);
-    if (!selected) return;
+    if (!selected || requestId !== selectionRequestRef.current) return;
     setActiveThread(selected);
     setActiveError(null);
     window.localStorage.setItem(LAST_ACTIVE_THREAD_KEY, id);
   }, []);
 
   const handleStartNewThread = useCallback(() => {
+    selectionRequestRef.current += 1;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -117,6 +121,7 @@ export default function HomePage() {
 
   const handleDeleteThread = useCallback(async (id: string) => {
     if (activeThreadIdRef.current === id) {
+      selectionRequestRef.current += 1;
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
       setIsStreaming(false);
