@@ -341,7 +341,7 @@ export default function HomePage() {
         <div className="flex items-center gap-3">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c2643f]" aria-hidden="true" />
           <h1 className="text-base font-semibold tracking-tight">{activeThread?.title ?? "claude-chat"}</h1>
-          <span className="rounded bg-[#222226] px-2 py-0.5 text-xs text-[#a1a1aa]">Phase 3 · Mémoire</span>
+          <span className="rounded bg-[#222226] px-2 py-0.5 text-xs text-[#a1a1aa]">Phase 4 · Scan dépôt</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="phase3-mode" className="sr-only">Mode de réponse</label>
