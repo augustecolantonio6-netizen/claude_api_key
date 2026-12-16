@@ -353,7 +353,10 @@ export default function HomePage() {
         error?: string; repository?: string; scannedFiles?: number; skippedFiles?: number;
         truncated?: boolean; findings?: SecurityScanState["findings"];
       };
-      if (!response.ok) throw new Error(result.error || "Le scan GitHub a échoué.");
+      if (!response.ok) {
+        if (response.status === 400 || response.status === 401) setSettingsOpen(true);
+        throw new Error(result.error || "Le scan GitHub a échoué.");
+      }
       setSecurityScan({
         status: "complete",
         repository: result.repository,
