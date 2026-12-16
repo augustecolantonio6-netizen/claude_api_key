@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent } from "react";
 import { maskSecretSuffix } from "@/lib/thread-utils";
 import type { AppSettings, KeyLifecycleState } from "@/lib/types";
 
@@ -17,7 +17,7 @@ const STATE_LABELS: Record<KeyLifecycleState,string> = {
 const field = "min-h-11 w-full rounded-lg border border-[#2e2e34] bg-[#111113] px-3 text-sm text-[#f4f4f6] placeholder:text-[#71717a] focus:border-[#c2643f] focus:outline-none";
 const action = "min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-4 text-sm font-medium hover:border-[#c2643f]";
 
-export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClearAnthropicKey,onSaveGeminiKey,onSaveGithubToken,onSecurityScan}:Props) {
+export const SettingsDialog = memo(function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClearAnthropicKey,onSaveGeminiKey,onSaveGithubToken,onSecurityScan}:Props) {
   const [anthropic,setAnthropic]=useState("");
   const [gemini,setGemini]=useState("");
   const [github,setGithub]=useState("");
@@ -75,4 +75,4 @@ export function SettingsDialog({open,settings,onClose,onSaveAnthropicKey,onClear
       </form>
     </div>
   </div>;
-}
+});
