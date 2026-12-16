@@ -51,7 +51,7 @@ export const AppHeader = memo(function AppHeader({
           className={
             "min-h-11 rounded-lg px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c2643f] " +
             (needsAttention
-              ? "bg-[#c2643f] text-white hover:bg-[#a85230]"
+              ? "bg-[#c2643f] text-[#111113] hover:text-white hover:bg-[#a85230]"
               : "border border-[#2e2e34] bg-[#222226] text-[#f4f4f6] hover:border-[#c2643f]")
           }
         >
