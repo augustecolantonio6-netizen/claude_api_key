@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppHeader } from "@/components/app-header";
 import { Composer } from "@/components/composer";
 import { SecurityScanPanel, type SecurityScanState } from "@/components/security-scan-panel";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { Sidebar } from "@/components/sidebar";
 import { ThreadView } from "@/components/thread";
 import {
-  DEFAULT_MODEL_ID, getKeyHeaderName, MODEL_CATALOG, resolveProviderFromModel,
+  DEFAULT_MODEL_ID, getKeyHeaderName, resolveProviderFromModel,
 } from "@/lib/providers";
 import {
   loadSettings, runSilentKeyRevalidation, saveAnthropicKeyRecord, saveChatMode,
@@ -342,16 +343,11 @@ export default function HomePage() {
   }, []);
   const handleSecurityScan = useCallback(async () => {
     const githubToken = loadSettings().githubToken;
-    if (!githubToken) {
-      setStatusBanner("Ajoutez un jeton GitHub dans les paramètres pour analyser ce dépôt.");
-      setSettingsOpen(true);
-      return;
-    }
     setSecurityScan({ status: "running" });
     try {
       const response = await fetch("/api/security-scan", {
         method: "POST",
-        headers: { "x-github-token": githubToken },
+        headers: githubToken ? { "x-github-token": githubToken } : {},
       });
       const result = await response.json() as {
         error?: string; repository?: string; scannedFiles?: number; skippedFiles?: number;
@@ -382,29 +378,15 @@ export default function HomePage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#111113] text-[#f4f4f6]">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2e2e34] bg-[#18181b] px-4 py-3">
-        <div className="flex items-center gap-3">
-          <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c2643f]" aria-hidden="true" />
-          <h1 className="text-base font-semibold tracking-tight">{activeThread?.title ?? "claude-chat"}</h1>
-          <span className="rounded bg-[#222226] px-2 py-0.5 text-xs text-[#a1a1aa]">Phase 4 · Scan dépôt</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="phase3-mode" className="sr-only">Mode de réponse</label>
-          <select id="phase3-mode" value={settings.mode} onChange={(event) => handleModeChange(event.target.value as ChatMode)}
-            className="min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-3 text-sm">
-            <option value="chat">Mode : chat</option><option value="work">Mode : work</option>
-          </select>
-          <label htmlFor="phase3-model" className="sr-only">Modèle</label>
-          <select id="phase3-model" value={settings.selectedModel || DEFAULT_MODEL_ID} onChange={(event) => handleModelChange(event.target.value)}
-            className="min-h-11 rounded-lg border border-[#2e2e34] bg-[#222226] px-3 text-sm">
-            {MODEL_CATALOG.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
-          </select>
-          <button type="button" onClick={() => setSettingsOpen(true)}
-            className={`min-h-11 rounded-lg px-4 text-sm font-medium transition-colors ${needsAttention ? "bg-[#c2643f] text-white hover:bg-[#a85230]" : "border border-[#2e2e34] bg-[#222226] hover:border-[#c2643f]"}`}>
-            Paramètres
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        title={activeThread?.title ?? "claude-chat"}
+        mode={settings.mode}
+        selectedModel={settings.selectedModel}
+        needsAttention={needsAttention}
+        onModeChange={handleModeChange}
+        onModelChange={handleModelChange}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
       {statusBanner && <div role="status" aria-live="polite" className="border-b border-[#2e2e34] bg-[#18181b] px-4 py-2.5 text-sm">{statusBanner}</div>}
       <SecurityScanPanel state={securityScan} onDismiss={() => setSecurityScan({ status: "idle" })} />
       <div className="flex flex-1 flex-col md:flex-row">
