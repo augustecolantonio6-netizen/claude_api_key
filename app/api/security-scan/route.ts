@@ -157,11 +157,13 @@ export async function POST(request: Request): Promise<Response> {
       findings.push(...scanText(file.path!, content));
     }
 
+    const timedOutBetweenFiles = controller.signal.aborted;
     return json({
       repository: `${OWNER}/${REPOSITORY}`,
       scannedFiles,
       skippedFiles,
-      truncated: Boolean(tree.truncated) || files.length === MAX_FILES || findings.length >= MAX_FINDINGS,
+      timedOut: timedOutBetweenFiles,
+      truncated: Boolean(tree.truncated) || files.length === MAX_FILES || findings.length >= MAX_FINDINGS || timedOutBetweenFiles,
       findings: findings.slice(0, MAX_FINDINGS),
       containsSecretValues: false,
       completedAt: new Date().toISOString(),
