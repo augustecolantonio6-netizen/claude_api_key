@@ -10,6 +10,40 @@ import { ChatModeSchema, MessageSchema } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+class RequestBodyTooLargeError extends Error {
+  constructor() {
+    super("Request body exceeds the configured limit");
+    this.name = "RequestBodyTooLargeError";
+  }
+}
+
+async function readRequestBodyWithinLimit(request: Request): Promise<string> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let body = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_REQUEST_BODY_BYTES) {
+        await reader.cancel();
+        throw new RequestBodyTooLargeError();
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+    return body;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 const ChatRequestBodySchema = z.object({
   threadId: z.string().min(1).max(128),
   model: z.string().min(1).max(128),
@@ -33,10 +67,13 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   let rawBody: string;
-  try { rawBody = await request.text(); }
-  catch { return Response.json({ error: "Lecture du corps de requête impossible." }, { status: 400 }); }
-  if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BODY_BYTES) {
-    return Response.json({ error: "Corps de requête trop volumineux (maximum 4 Mo)." }, { status: 413 });
+  try {
+    rawBody = await readRequestBodyWithinLimit(request);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return Response.json({ error: "Corps de requête trop volumineux (maximum 4 Mo)." }, { status: 413 });
+    }
+    return Response.json({ error: "Lecture du corps de requête impossible." }, { status: 400 });
   }
 
   let payload: unknown;
