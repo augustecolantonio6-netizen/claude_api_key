@@ -26,6 +26,24 @@ describe("Phase 4 safe alternative — repository secret exposure scan", () => {
     });
   });
 
+  it("requires the configured server token before using its GitHub quota", async () => {
+    const previous = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_TOKEN = token;
+    try {
+      const response = await scanPost(new Request("http://localhost/api/security-scan", {
+        method: "POST",
+        headers: { "x-forwarded-for": "192.0.2.13" },
+      }));
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({
+        error: "Accès au scan refusé. Saisissez le jeton autorisé dans les paramètres.",
+      });
+    } finally {
+      if (previous === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = previous;
+    }
+  });
+
   it("reports location and fingerprint but never returns secret material", async () => {
     const sampleSecret = `sk-ant-api03-${"A".repeat(36)}`;
     server.use(
