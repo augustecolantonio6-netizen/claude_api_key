@@ -21,6 +21,21 @@ describe("Phase 2 — pipeline de chat SSE et gestion d'erreurs", () => {
     expect(missing.status).toBe(401);
   });
 
+  it("rejects oversized streamed request bodies even with a false Content-Length", async () => {
+    const oversizedBody = new Blob([new Uint8Array(4 * 1024 * 1024 + 1)]);
+    const request = new Request("http://localhost/api/chat", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "content-length": "1",
+        "x-forwarded-for": "192.0.2.54",
+      },
+      body: oversizedBody,
+    });
+    const response = await chatPost(request);
+    expect(response.status).toBe(413);
+  });
+
   it("relaye le flux SSE Anthropic et émet usage puis done", async () => {
     server.use(http.post("https://api.anthropic.com/v1/messages", () => {
       const payload = [
