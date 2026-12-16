@@ -1,57 +1,69 @@
-# claude_api_key
+# claude-chat
 
-A Next.js 16 application built in phases from the supplied project PDFs. Phase 1 provides the dark interface, settings and local persistence foundation. Phase 2 adds streaming chat through a server-side SSE relay for Anthropic and Google Gemini. Phase 3 adds persistent conversation history and memory management.
+Application web Next.js 16 en français : chat en streaming avec Anthropic et Google Gemini, historique de conversations conservé dans IndexedDB, recherche locale et scanner défensif de secrets limité à ce dépôt.
 
-## Requirements
+## Sécurité des identifiants
 
-- Node.js 22+
+Les clés API et jetons d'accès sont des secrets personnels. Une clé ou un jeton publié dans un dépôt public doit être considéré comme exposé : il peut appartenir à un tiers et être révoqué à tout moment. **Ne copiez pas, n'utilisez pas et ne testez pas les identifiants découverts dans des dépôts publics.** Révoquez ou faites renouveler tout secret que vous avez vous-même exposé.
+
+Le scanner intégré est un contrôle défensif du dépôt \`augustecolantonio6-netizen/claude_api_key\`, branche \`main\`. Il recherche quelques formats courants dans les fichiers texte de ce dépôt et ne retourne que le chemin, la ligne, la catégorie et une empreinte courte. Il ne fait pas de recherche globale sur GitHub, ne teste pas les clés auprès des fournisseurs et n'affiche jamais leur valeur. Il est limité à 80 fichiers, 128 Kio par fichier, 50 résultats et 45 secondes ; il ne remplace pas GitHub Secret Scanning ni une revue complète de l'historique Git.
+
+Les clés Anthropic, Gemini et le jeton GitHub saisis dans l'interface sont conservés dans le \`localStorage\` du navigateur. Ils ne sont pas chiffrés et ne doivent pas être enregistrés sur un appareil partagé. Le jeton GitHub peut aussi être défini côté serveur dans \`GITHUB_TOKEN\`, ce qui est préférable pour le scanner.
+
+## Prérequis
+
+- Node.js 22 ou supérieur
 - npm
 
-## Local development
+## Développement local
 
-```bash
+\`\`\`bash
 npm install
+cp .env.example .env.local
 npm run dev
-```
+\`\`\`
 
-Open http://localhost:3000.
+Ouvrez http://localhost:3000. Les variables de \`.env.local\` sont facultatives. Ne commitez jamais ce fichier.
 
-## Verify
+## Vérifications
 
-```bash
+\`\`\`bash
 npm run typecheck
 npm test
 npm run build
-```
+\`\`\`
 
-## Phase 3 conversation memory
+Vitest exécute les tests unitaires et MSW simule les services distants. La CI GitHub exécute également l'installation, l'audit des dépendances de production, le typage, les tests et le build.
 
-Conversation threads are stored in the browser's IndexedDB database. The sidebar lists recent threads and supports full-text search across titles and message text, inline renaming, and deletion. A new thread is not written until the first message is sent. The most recently active thread is restored after a page reload. Messages left in a streaming state by a closed page are reconciled and marked as interrupted.
+## Architecture
 
-The search corpus is cached in memory after a thread is loaded, so repeated searches do not reread every message from IndexedDB. Deletion uses an immediate in-session tombstone and a per-thread mutation queue before physical removal. The tombstone protects against stale writes in the same running app instance; this is not a cross-device synchronization or distributed locking system.
+- \`app/api/chat/route.ts\` : relais SSE côté serveur vers Anthropic et Gemini. Le navigateur n'appelle pas directement les API des fournisseurs.
+- \`app/api/provider-check/route.ts\` : revérification côté serveur d'une clé Anthropic enregistrée ; seul un booléen est retourné au navigateur.
+- \`app/api/security-scan/route.ts\` : scanner défensif limité au dépôt configuré ; les valeurs de secrets ne sont jamais renvoyées.
+- \`lib/store/threads.ts\` : persistance locale IndexedDB, suppression protégée contre les écritures concurrentes dans l'instance du navigateur et recherche plein texte.
+- \`lib/store/settings.ts\` : paramètres et clés enregistrés dans le stockage local du navigateur.
+- \`components/model-selector.tsx\` : sélecteur de modèles par fournisseur, utilisable au clavier.
 
-## Provider setup
+## Variables d'environnement
 
-Open **Paramètres** in the app and enter an Anthropic API key or Google Gemini API key. The selected model determines which provider key is sent to the server. Keys are stored in this browser's localStorage and sent only to this application's `/api/chat` route; the route relays requests server-side to the selected provider.
+| Variable | Usage |
+|---|---|
+| \`GITHUB_TOKEN\` | Facultative. Jeton GitHub serveur pour le scanner défensif. Préférer un jeton finement ciblé avec **Contents: read-only** pour ce seul dépôt. |
+| \`ANTHROPIC_FALLBACK_URL\` | Facultative. URL de base alternative pour le relais et la vérification Anthropic ; laisser vide dans la configuration habituelle. |
 
-The Phase 2 route applies a 30-request/minute in-memory rate limit per client IP and a 4 MiB request-body limit. The in-memory limiter is per running server instance and is not a distributed quota mechanism.
+Le jeton \`GITHUB_TOKEN\` défini côté serveur est prioritaire sur celui saisi dans l'interface. Le jeton local est transmis uniquement à la route same-origin \`/api/security-scan\`.
 
-## Deploy to Vercel
+## Déploiement Vercel
 
-Import this repository in Vercel. Framework preset: **Next.js**. Root directory: repository root. Build command: `npm run build`. Install command: `npm install`.
+1. Importez ce dépôt dans Vercel avec le preset **Next.js** et le dossier racine comme Root Directory.
+2. Utilisez Node.js 22 ou supérieur.
+3. Commande d'installation : \`npm install\`.
+4. Commande de build : \`npm run build\`.
+5. Ajoutez éventuellement \`GITHUB_TOKEN\` dans les variables d'environnement Vercel avec un accès **Contents: read-only** limité à ce dépôt.
+6. Déployez. Aucun secret fournisseur n'est requis dans les variables Vercel : la clé personnelle saisie dans l'interface est envoyée au relais serveur par en-tête HTTPS.
 
-No provider key is required as a Vercel environment variable for chat because the key is entered in browser settings and passed to the server route in a request header. Do not put provider keys in source files or commit them. `GITHUB_TOKEN` is recommended as a Vercel environment variable for the repository security scan. `ANTHROPIC_FALLBACK_URL` is an optional server-side override and is normally not needed.
+## Limites opérationnelles
 
-## Security notes
+La limitation de débit actuelle est conservée en mémoire du processus. Elle n'est pas partagée entre plusieurs instances serverless ; pour une exposition publique à grande échelle, il faut la remplacer par un compteur partagé et une source d'adresse IP approuvée par la plateforme d'hébergement. IndexedDB est propre au navigateur et ne synchronise pas les conversations entre appareils.
 
-Provider keys and the optional GitHub token are stored in this browser's localStorage. They are not encrypted and are not shared across browsers/devices. Use a private device and clear credentials on shared devices. The server validates provider key header shape but the provider performs the actual authentication. The rate limiter is process-local; for production multi-instance abuse protection, replace it with a shared store.
-
-## Phase 4 — Defensive repository secret scan
-
-The **Scanner mon dépôt** action audits only this repository (`augustecolantonio6-netizen/claude_api_key`) for common Anthropic, Google, and GitHub credential patterns. It reads the repository tree and bounded text files, then reports only the file path, line number, secret category, and a short SHA-256 fingerprint. It never searches public GitHub globally, validates credentials against a provider, or returns secret values.
-
-Prefer setting `GITHUB_TOKEN` in Vercel Environment Variables with a GitHub fine-grained personal access token limited to **Contents: read-only** for this repository. A token entered in Paramètres is supported as a browser-local fallback and is stored unencrypted in localStorage. Do not grant write or administration permissions for this scan. The scan is bounded to 80 files, 128 KiB per file, 50 findings, and a 45-second server budget. The existing process-local rate limiter also applies.
-
-A finding is an indicator, not proof that a credential is active. If a real secret is exposed, revoke or rotate it with its provider, remove it from the repository history as appropriate, and enable GitHub Secret Scanning/push protection where available. This scanner is a limited safeguard, not a substitute for GitHub's native secret scanning.
-
-The original PDF references a local DM Sans font file but does not include its binary, so the app uses a system-font fallback.
+La politique CSP de production n'autorise pas \`unsafe-eval\` et limite les connexions du navigateur à la même origine. Les appels vers Anthropic, Gemini et GitHub sont réalisés depuis les routes serveur.
