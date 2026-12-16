@@ -30,7 +30,7 @@ export const Composer = memo(function Composer({ disabled, isStreaming, onSend, 
           className="min-h-11 max-h-48 flex-1 resize-y rounded-xl border border-[#2e2e34] bg-[#111113] px-3.5 py-2.5 text-sm text-[#f4f4f6] placeholder:text-[#71717a] focus:border-[#c2643f] focus:outline-none disabled:opacity-60" />
         {isStreaming
           ? <button type="button" onClick={onStop} className="min-h-11 rounded-xl border border-[#c2643f] bg-[#222226] px-4 text-sm font-medium hover:bg-[#c2643f]">Arrêter</button>
-          : <button type="submit" disabled={disabled || !draft.trim()} className="min-h-11 rounded-xl bg-[#c2643f] px-5 text-sm font-medium text-white hover:bg-[#a85230] disabled:cursor-not-allowed disabled:opacity-50">Envoyer</button>}
+          : <button type="submit" disabled={disabled || !draft.trim()} className="min-h-11 rounded-xl bg-[#c2643f] px-5 text-sm font-medium text-[#111113] hover:text-white hover:bg-[#a85230] disabled:cursor-not-allowed disabled:opacity-50">Envoyer</button>}
       </div>
     </form>
   );
