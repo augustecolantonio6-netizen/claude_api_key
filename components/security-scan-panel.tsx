@@ -1,5 +1,7 @@
 "use client";
 
+import { memo } from "react";
+
 export interface SecurityScanFinding {
   path: string;
   line: number;
@@ -17,7 +19,7 @@ export interface SecurityScanState {
   error?: string;
 }
 
-export function SecurityScanPanel({ state, onDismiss }: { state: SecurityScanState; onDismiss: () => void }) {
+export const SecurityScanPanel = memo(function SecurityScanPanel({ state, onDismiss }: { state: SecurityScanState; onDismiss: () => void }) {
   if (state.status === "idle") return null;
   return (
     <section aria-live="polite" className="border-b border-[#2e2e34] bg-[#18181b] px-4 py-3">
@@ -58,4 +60,4 @@ export function SecurityScanPanel({ state, onDismiss }: { state: SecurityScanSta
       </div>
     </section>
   );
-}
+});
