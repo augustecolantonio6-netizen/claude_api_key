@@ -44,7 +44,7 @@ export const Sidebar = memo(function Sidebar({
       className="flex max-h-[42vh] w-full shrink-0 flex-col border-b border-[#2e2e34] bg-[#18181b] md:max-h-none md:w-72 md:border-b-0 md:border-r">
       <div className="flex flex-col gap-2.5 border-b border-[#2e2e34] p-3">
         <button type="button" onClick={onStartNewThread}
-          className="min-h-11 w-full rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-white hover:bg-[#a85230]">
+          className="min-h-11 w-full rounded-lg bg-[#c2643f] px-4 text-sm font-medium text-[#111113] hover:text-white hover:bg-[#a85230]">
           Nouvelle conversation
         </button>
         <label htmlFor="thread-search-input" className="sr-only">Rechercher dans les conversations</label>
@@ -78,7 +78,7 @@ export const Sidebar = memo(function Sidebar({
                         className="min-h-11 min-w-0 flex-1 rounded border border-[#c2643f] bg-[#111113] px-2.5 text-sm text-[#f4f4f6] focus:outline-none" />
                       <button type="button" onClick={() => commitEdit(thread.id)}
                         aria-label="Valider le nouveau titre"
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded bg-[#c2643f] px-2.5 text-xs font-medium text-white hover:bg-[#a85230]">OK</button>
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded bg-[#c2643f] px-2.5 text-xs font-medium text-[#111113] hover:text-white hover:bg-[#a85230]">OK</button>
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-1 p-1.5">
