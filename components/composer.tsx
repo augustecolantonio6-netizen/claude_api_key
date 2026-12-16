@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 
 interface ComposerProps {
   disabled: boolean;
@@ -9,7 +9,7 @@ interface ComposerProps {
   onStop: () => void;
 }
 
-export function Composer({ disabled, isStreaming, onSend, onStop }: ComposerProps) {
+export const Composer = memo(function Composer({ disabled, isStreaming, onSend, onStop }: ComposerProps) {
   const [draft, setDraft] = useState("");
   const submit = () => {
     const value = draft.trim();
@@ -34,4 +34,4 @@ export function Composer({ disabled, isStreaming, onSend, onStop }: ComposerProp
       </div>
     </form>
   );
-}
+});
