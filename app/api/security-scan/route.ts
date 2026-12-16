@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { checkRateLimit, extractClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -117,8 +117,18 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "Trop de scans. Réessayez plus tard." }, 429);
   }
 
-  // Prefer a server-side PAT on Vercel; browser-local storage is a fallback only.
-  const token = process.env.GITHUB_TOKEN?.trim() || request.headers.get("x-github-token")?.trim();
+  // If a server-side token is configured, require proof of possession before
+  // using it. This prevents anonymous visitors from consuming its GitHub quota.
+  const serverToken = process.env.GITHUB_TOKEN?.trim();
+  const suppliedToken = request.headers.get("x-github-token")?.trim();
+  if (serverToken) {
+    const expected = Buffer.from(serverToken);
+    const supplied = Buffer.from(suppliedToken ?? "");
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+      return json({ error: "Accès au scan refusé. Saisissez le jeton autorisé dans les paramètres." }, 401);
+    }
+  }
+  const token = serverToken || suppliedToken;
   if (!token) {
     return json({ error: "Ajoutez un jeton GitHub dans les paramètres." }, 400);
   }
