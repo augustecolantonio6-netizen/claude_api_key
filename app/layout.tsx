@@ -4,9 +4,9 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "claude-chat",
-  description: "Chat web personnel avec gestion locale des paramètres"
+  description: "Application de chat en français avec conversations conservées localement"
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="fr" className="dark"><body className="min-h-dvh bg-[#111113] text-[#f4f4f6] antialiased">{children}</body></html>;
+  return <html lang="fr" className="dark"><body className="min-h-dvh bg-[#111113] text-[#f4f4f6] antialiased selection:bg-[#c2643f]/30 selection:text-[#f4f4f6]">{children}</body></html>;
 }
