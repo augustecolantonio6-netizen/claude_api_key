@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MODEL_CATALOG, resolveProviderFromModel, type ModelCatalogEntry } from "@/lib/providers";
 import type { Provider } from "@/lib/types";
 
@@ -94,7 +94,7 @@ export const ModelSelector = memo(function ModelSelector({
     };
   }, [open, selectedIndex]);
 
-  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
@@ -182,7 +182,7 @@ export const ModelSelector = memo(function ModelSelector({
                       closeMenu(true);
                     }}
                     className={
-                      "flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#c2643f] " +
+                      "flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#c2643f] " +
                       (selected
                         ? "bg-[#c2643f] font-medium text-white"
                         : "text-[#f4f4f6] hover:bg-[#222226]")
