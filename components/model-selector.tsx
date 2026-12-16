@@ -184,7 +184,7 @@ export const ModelSelector = memo(function ModelSelector({
                     className={
                       "flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#c2643f] " +
                       (selected
-                        ? "bg-[#c2643f] font-medium text-white"
+                        ? "bg-[#c2643f] font-medium text-[#111113] hover:text-white"
                         : "text-[#f4f4f6] hover:bg-[#222226]")
                     }
                   >
