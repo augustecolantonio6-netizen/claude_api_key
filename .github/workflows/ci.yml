@@ -15,9 +15,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - name: Report all dependency advisories
-        run: npm audit --json || true
-      - run: npm audit --omit=dev --audit-level=high
+      - name: Fail on dependency advisories, including development dependencies
+        run: npm audit --audit-level=moderate
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
