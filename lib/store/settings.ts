@@ -76,6 +76,13 @@ export async function runSilentKeyRevalidation(probeFn?: (key: string) => Promis
   }
 }
 async function defaultAnthropicKeyProbe(key: string): Promise<boolean> {
-  const response = await fetch("https://api.anthropic.com/v1/models", { headers: { "x-api-key":key, "anthropic-version":"2023-06-01" } });
-  return response.ok;
+  const response = await fetch("/api/provider-check", {
+    method: "POST",
+    headers: { "x-anthropic-key": key },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Anthropic key revalidation unavailable");
+  const result = await response.json() as { valid?: boolean };
+  if (typeof result.valid !== "boolean") throw new Error("Invalid revalidation response");
+  return result.valid;
 }
